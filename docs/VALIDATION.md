@@ -1,4 +1,4 @@
-# Laporan pemeriksaan paket OSIM Workspace
+# Laporan pemeriksaan paket Ruang OSIM
 
 ## Pemeriksaan yang berhasil
 

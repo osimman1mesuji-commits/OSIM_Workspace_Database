@@ -1,4 +1,4 @@
-# Halaman OSIM Workspace
+# Halaman Ruang OSIM
 
 Aplikasi menggunakan pola Single Page Application (SPA): setiap menu dirender sebagai halaman berdasarkan rute, sementara sidebar, header, tabel, modal, formulir, dan notifikasi dipakai ulang.
 

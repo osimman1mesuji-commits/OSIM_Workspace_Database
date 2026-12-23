@@ -1,4 +1,4 @@
-# Kamus database OSIM Workspace
+# Kamus database Ruang OSIM
 
 Workbook `OSIM_Workspace_Database_Template.xlsx` berisi tab kosong dengan header yang disamakan dengan `SCHEMA` di `apps-script/Code.gs`.
 

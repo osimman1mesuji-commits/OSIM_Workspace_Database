@@ -1,4 +1,4 @@
-# Panduan pemasangan OSIM Workspace
+# Panduan pemasangan Ruang OSIM
 
 Panduan ini memindahkan proyek dari lingkungan pembangunan ke akun Google dan GitHub milik organisasi OSIM.
 

@@ -2,6 +2,8 @@
 .icon { width: 19px; height: 19px; flex: 0 0 auto; }
 .boot-screen { min-height:100vh; display:flex; align-items:center; justify-content:center; gap:14px; color:var(--text); }
 .brand-mark { width:46px;height:46px;border-radius:16px;background:linear-gradient(135deg,var(--green),var(--blue));display:grid;place-items:center;color:#fff;font-weight:800;font-size:22px;box-shadow:var(--shadow); }
+.brand-logo { display:block;width:auto;max-width:190px;height:46px;object-fit:contain; }
+.boot-logo { height:46px; }
 .boot-copy { font-weight:750;letter-spacing:-.02em;font-size:16px; }
 .boot-copy span { display:block;font-size:12px;color:var(--muted);font-weight:500;margin-top:2px; }
 /* Authentication and first setup */
@@ -10,6 +12,7 @@
 .auth-art:before,.auth-art:after { content:""; position:absolute; border:1px solid rgba(52,124,117,.15); border-radius:50%; width:460px;height:460px;right:-125px;bottom:-130px; }
 .auth-art:after { width:320px;height:320px;right:-50px;bottom:-55px; }
 .auth-brand { display:flex;align-items:center;gap:12px;font-weight:800;font-size:16px;letter-spacing:-.02em;position:relative;z-index:1; }
+.auth-brand .brand-logo { height:42px;max-width:170px; }
 .auth-brand .brand-mark { box-shadow:0 12px 32px rgba(59,139,129,.2); }
 .auth-art-copy { max-width:550px; position:relative;z-index:1; }
 .auth-art-copy .eyebrow { color:#4b8b80; }
@@ -46,6 +49,7 @@
 .sidebar { position:fixed;inset:0 auto 0 0;width:var(--sidebar-width);background:var(--surface);border-right:1px solid var(--line);padding:22px 15px 18px;display:flex;flex-direction:column;z-index:20; }
 .side-brand { display:flex;align-items:center;gap:11px;padding:0 10px 22px; }
 .side-brand .brand-mark { width:40px;height:40px;border-radius:14px;font-size:18px; }
+.side-brand .brand-logo { height:40px;max-width:116px; }
 .side-brand strong { display:block;font-size:14px;letter-spacing:-.025em; }
 .side-brand span { display:block;font-size:10px;color:var(--muted);margin-top:1px; }
 .side-period { margin:0 4px 17px;padding:11px 12px;border-radius:12px;background:linear-gradient(120deg,var(--green-soft),var(--blue-soft));display:flex;align-items:center;gap:9px; }

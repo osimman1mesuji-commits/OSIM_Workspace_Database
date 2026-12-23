@@ -46,7 +46,7 @@
     currency(value) { return new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(value)||0); },
     date(value) { if(!value) return '—'; const d=new Date(value); return Number.isNaN(d.getTime())?String(value):new Intl.DateTimeFormat('id-ID',{day:'2-digit',month:'short',year:'numeric'}).format(d); },
     modal(title, content, actions = '') {
-      const root=document.getElementById('modal-root'); root.innerHTML=`<div class="modal-backdrop" data-close="true"><section class="modal-card" role="dialog" aria-modal="true"><header class="modal-head"><div><div class="eyebrow">OSIM WORKSPACE</div><h2>${this.esc(title)}</h2></div><button class="icon-button" data-close="true" aria-label="Tutup">${this.icon('close')}</button></header><div class="modal-body">${content}</div>${actions?`<footer class="modal-foot">${actions}</footer>`:''}</section></div>`;
+      const root=document.getElementById('modal-root'); root.innerHTML=`<div class="modal-backdrop" data-close="true"><section class="modal-card" role="dialog" aria-modal="true"><header class="modal-head"><div><div class="eyebrow">RUANG OSIM</div><h2>${this.esc(title)}</h2></div><button class="icon-button" data-close="true" aria-label="Tutup">${this.icon('close')}</button></header><div class="modal-body">${content}</div>${actions?`<footer class="modal-foot">${actions}</footer>`:''}</section></div>`;
       root.querySelectorAll('[data-close="true"]').forEach(x=>x.addEventListener('click',e=>{if(e.target===x||x.closest('.icon-button'))root.innerHTML='';}));
       return root.querySelector('.modal-card');
     },

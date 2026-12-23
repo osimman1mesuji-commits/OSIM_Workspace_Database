@@ -1,4 +1,4 @@
-# OSIM Workspace
+# Ruang OSIM
 
 **Sistem manajemen internal OSIM** dengan skema Hybrid:
 
