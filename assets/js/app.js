@@ -180,7 +180,10 @@
       $('#member-period').addEventListener('change',renderMemberCards);
       $('#member-sort').addEventListener('change',renderMemberCards);
       $('#member-role-filter').addEventListener('change',renderMemberCards);
-      $$('input[name="member-status"],input[name="member-unit"]').forEach(input=>input.addEventListener('change',renderMemberCards));
+      $$('input[name="member-status"]').forEach(input=>input.addEventListener('change',renderMemberCards));
+      $('#member-unit-options').addEventListener('change',event=>{
+        if(event.target.matches('input[name="member-unit"]'))renderMemberCards();
+      });
       $('#members-reset').onclick=()=>{ $('#member-search').value='';$('#member-name-filter').value='';$('#member-role-filter').value='';$$('input[name="member-status"],input[name="member-unit"]').forEach(input=>input.checked=false);$('#member-period').value='';renderMemberCards(); };
       $('#member-view-toggle').onclick=event=>{const list=$('#records-table').classList.toggle('is-list');event.currentTarget.textContent=list?'☷ Daftar':'▦ Kartu';};
       await loadModuleRows(entity);
