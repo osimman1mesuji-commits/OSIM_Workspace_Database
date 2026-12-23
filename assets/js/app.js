@@ -9,7 +9,7 @@
     : '';
   const $ = (s, root=document) => root.querySelector(s);
   const $$ = (s, root=document) => Array.from(root.querySelectorAll(s));
-  const S = { user:null, permissions:{}, route:'dashboard', currentRows:[], currentTotal:0, offset:0, query:'', limit:100, theme:localStorage.getItem('osim_theme') || window.OSIM_CONFIG.DEFAULT_THEME, settings:{}, fieldConfigs:[], lookupMaps:{} };
+  const S = { user:null, permissions:{}, route:'dashboard', currentRows:[], currentTotal:0, offset:0, query:'', limit:100, theme:localStorage.getItem('osim_theme') || window.OSIM_CONFIG.DEFAULT_THEME, settings:{}, fieldConfigs:[], lookupMaps:{}, memberPhotoCache:new Map(), memberPhotoPending:new Map(), memberPhotoFailures:new Set(), memberPhotoErrorsNotified:false };
   const roleNames = {super_admin:'Super Admin',advisor:'Pembina',chair:'Ketua OSIM',vice_chair:'Wakil Ketua',secretary:'Sekretaris',treasurer:'Bendahara',sekbid_lead:'Ketua Sekbid',member:'Anggota'};
   const ROUTE_SLUGS = Object.freeze({
     dashboard:'dasbor', Members:'pengurus', Sekbid:'sekbid', Member_Roles:'riwayat-jabatan', Periods:'periode',
@@ -116,7 +116,7 @@
   }
   function bindShell() {
     $('#side-nav').onclick=e=>{const btn=e.target.closest('[data-nav]');if(btn)navigate(btn.dataset.nav);};
-    $('#logout-button').onclick=async()=>{try{await API.logout(AUTH.token());}catch(_){}AUTH.clear();API.clearCache();S.user=null;history.replaceState({route:'dashboard'},'',routeUrl('dashboard'));renderLogin();};
+    $('#logout-button').onclick=async()=>{try{await API.logout(AUTH.token());}catch(_){}AUTH.clear();API.clearCache();S.memberPhotoCache.clear();S.memberPhotoPending.clear();S.memberPhotoFailures.clear();S.memberPhotoErrorsNotified=false;S.user=null;history.replaceState({route:'dashboard'},'',routeUrl('dashboard'));renderLogin();};
     $('#theme-toggle').onclick=()=>{const next=S.theme==='dark'?'light':'dark';applyTheme(next);$('#theme-toggle').innerHTML=UI.icon(next==='dark'?'sun':'moon');};
     $('#mobile-menu').onclick=()=>$('#sidebar').classList.toggle('open');
     $('#profile-button').onclick=()=>openChangePassword(false);
@@ -169,6 +169,23 @@
   async function renderModule(entity) {
     const mod=MOD[entity];
     const root=$('#page-content');
+    if(entity==='Members') {
+      S.offset=0;S.query='';
+      root.innerHTML=`<div class="page-heading"><div><div class="eyebrow">${UI.esc(mod.group)}</div><h1>${UI.esc(mod.title)}</h1><p>${UI.esc(mod.description)}</p></div><div class="heading-actions">${can(entity,'add')?`<button class="button button-primary" id="add-record">${UI.icon('plus')} Tambah ${UI.esc(mod.singular)}</button>`:''}</div></div><div class="members-toolbar"><div class="table-toolbar-left"><div class="search-wrap">${UI.icon('search')}<input id="member-search" placeholder="Cari nama, jabatan, atau bidang…"></div><button class="button button-ghost" id="members-refresh">${UI.icon('refresh')} Perbarui</button></div><div class="table-toolbar-right"><button class="button button-ghost" id="export-csv">${UI.icon('download')} Ekspor CSV</button><button class="button button-ghost" id="member-view-toggle" type="button">▦ Kartu</button><select class="select-small" id="member-period" aria-label="Periode pengurus"><option value="">Semua periode</option></select><select class="select-small" id="member-sort" aria-label="Urutkan pengurus"><option value="name">Urutkan: Nama A–Z</option><option value="role">Urutkan: Jabatan</option><option value="unit">Urutkan: Bidang</option></select></div></div><div class="members-layout"><aside class="members-filters"><div class="members-filter-head"><h2>Filter Pengurus</h2><button class="panel-link" type="button" id="members-reset">Reset</button></div><div class="members-filter-group"><label for="member-name-filter">Nama pengurus</label><input class="members-filter-input" id="member-name-filter" placeholder="Ketik nama…"></div><div class="members-filter-group"><label>Bidang / Sekbid</label><div id="member-unit-options"><span class="form-hint">Memuat bidang…</span></div></div><div class="members-filter-group"><label>Status keaktifan</label><label class="members-check"><input type="checkbox" name="member-status" value="Aktif"> Aktif</label><label class="members-check"><input type="checkbox" name="member-status" value="Tidak Aktif"> Tidak aktif</label></div><div class="members-filter-group"><label for="member-role-filter">Jabatan</label><select class="members-filter-input" id="member-role-filter"><option value="">Semua jabatan</option></select></div></aside><section class="members-results"><div class="members-count"><span id="members-count">Memuat data pengurus…</span><span class="form-hint">Data dari database organisasi</span></div><div class="member-grid" id="records-table"><div class="table-empty"><div class="empty-icon">${UI.icon('refresh')}</div><strong>Memuat data pengurus</strong><span>Data diambil dari database organisasi.</span></div></div></section></div>`;
+      $('#members-refresh').onclick=()=>loadModuleRows(entity,true);
+      $('#add-record')?.addEventListener('click',()=>openRecordModal(entity,null));
+      $('#export-csv').onclick=()=>exportCurrentCsv(entity);
+      $('#member-search').addEventListener('input',renderMemberCards);
+      $('#member-name-filter').addEventListener('input',renderMemberCards);
+      $('#member-period').addEventListener('change',renderMemberCards);
+      $('#member-sort').addEventListener('change',renderMemberCards);
+      $('#member-role-filter').addEventListener('change',renderMemberCards);
+      $$('input[name="member-status"],input[name="member-unit"]').forEach(input=>input.addEventListener('change',renderMemberCards));
+      $('#members-reset').onclick=()=>{ $('#member-search').value='';$('#member-name-filter').value='';$('#member-role-filter').value='';$$('input[name="member-status"],input[name="member-unit"]').forEach(input=>input.checked=false);$('#member-period').value='';renderMemberCards(); };
+      $('#member-view-toggle').onclick=event=>{const list=$('#records-table').classList.toggle('is-list');event.currentTarget.textContent=list?'☷ Daftar':'▦ Kartu';};
+      await loadModuleRows(entity);
+      return;
+    }
     root.innerHTML=`<div class="page-heading"><div><div class="eyebrow">${UI.esc(mod.group)}</div><h1>${UI.esc(mod.title)}</h1><p>${UI.esc(mod.description)}</p></div><div class="heading-actions">${can(entity,'add')?`<button class="button button-primary" id="add-record">${UI.icon('plus')} Tambah ${UI.esc(mod.singular)}</button>`:''}</div></div><section class="table-toolbar"><div class="table-toolbar-left"><div class="search-wrap">${UI.icon('search')}<input id="table-search" placeholder="Cari ${UI.esc(mod.title.toLowerCase())}…"></div><button class="button button-ghost" id="table-refresh">${UI.icon('refresh')} Perbarui</button></div><div class="table-toolbar-right"><button class="button button-ghost" id="export-csv">${UI.icon('download')} Ekspor CSV</button><span class="form-hint" id="record-count"></span></div></section><section class="table-card" id="records-table"><div class="table-empty"><div class="empty-icon">${UI.icon('refresh')}</div><strong>Memuat data</strong><span>Data diambil dari database organisasi.</span></div></section>`;
     $('#table-refresh').onclick=()=>loadModuleRows(entity,true);
     $('#add-record')?.addEventListener('click',()=>openRecordModal(entity,null));
@@ -181,9 +198,14 @@
     const card=$('#records-table'); if(!card)return;
     card.innerHTML='<div class="table-empty"><div class="empty-icon">'+UI.icon('refresh')+'</div><strong>Memuat data</strong><span>Mohon tunggu sebentar.</span></div>';
     try {
-      const result=await API.list(AUTH.token(),entity,{limit:S.limit,offset:S.offset,q:S.query,forceRefresh});
+      const result=await API.list(AUTH.token(),entity,{limit:entity==='Members'?500:S.limit,offset:S.offset,q:S.query,forceRefresh});
       S.currentRows=result.items||[];S.currentTotal=result.total||0;
       await loadLookupMaps(entity,forceRefresh);
+      if(entity==='Members') {
+        populateMemberFilters(S.currentRows);
+        renderMemberCards();
+        return;
+      }
       let fields=[];
       try { const f=await API.list(AUTH.token(),'Field_Config',{limit:500,offset:0,q:'',cacheTtlMs:API.CACHE_TTL.config,forceRefresh}); fields=(f.items||[]).filter(x=>x.module===entity&&String(x.status).toLowerCase()==='active'&&String(x.is_visible).toLowerCase()!=='false'); } catch(_) {}
       S.fieldConfigs=fields;
@@ -191,6 +213,129 @@
     } catch(e) {
       card.innerHTML=`<div class="table-empty"><div class="empty-icon">${UI.icon('alert')}</div><strong>Data belum dapat dimuat</strong><span>${UI.esc(e.message)}</span></div>`;
     }
+  }
+  function memberRelation(key,id,labelKey) {
+    const row=S.lookupMaps[key]?.[id];
+    return row?.[labelKey]||'';
+  }
+  function populateMemberFilters(rows) {
+    const units=[...new Set(rows.map(row=>memberRelation('Sekbid',row.sekbid_id,'name')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
+    const roles=[...new Set(rows.map(row=>String(row.position||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
+    $('#member-unit-options').innerHTML=units.length?units.map((unit,index)=>`<label class="members-check"><input type="checkbox" name="member-unit" value="${UI.esc(unit)}"> ${UI.esc(unit)}</label>`).join(''):'<span class="form-hint">Belum ada data bidang.</span>';
+    $('#member-role-filter').innerHTML='<option value="">Semua jabatan</option>'+roles.map(role=>`<option value="${UI.esc(role)}">${UI.esc(role)}</option>`).join('');
+    const periodSelect=$('#member-period');
+    const previous=periodSelect.value;
+    const periods=Object.values(S.lookupMaps.Periods||{}).sort((a,b)=>String(b.start_date||'').localeCompare(String(a.start_date||'')));
+    periodSelect.innerHTML='<option value="">Semua periode</option>'+periods.map(period=>`<option value="${UI.esc(period.period_id)}">${UI.esc(period.period_name||'Periode')}</option>`).join('');
+    if(previous&&periods.some(period=>String(period.period_id)===previous))periodSelect.value=previous;
+    else {
+      const active=periods.find(period=>truth(period.is_active)||String(period.status||'').toLowerCase()==='aktif');
+      if(active)periodSelect.value=active.period_id;
+    }
+  }
+  function renderMemberCards() {
+    const card=$('#records-table');
+    if(!card)return;
+    const nameQuery=String($('#member-name-filter')?.value||'').trim().toLocaleLowerCase('id');
+    const searchQuery=String($('#member-search')?.value||'').trim().toLocaleLowerCase('id');
+    const selectedUnits=$$('input[name="member-unit"]:checked').map(input=>input.value);
+    const selectedStatuses=$$('input[name="member-status"]:checked').map(input=>input.value);
+    const selectedRole=$('#member-role-filter')?.value||'';
+    const selectedPeriod=$('#member-period')?.value||'';
+    const sort=$('#member-sort')?.value||'name';
+    const rows=S.currentRows.filter(row=>{
+      const unit=memberRelation('Sekbid',row.sekbid_id,'name');
+      const searchText=`${row.full_name||''} ${row.position||''} ${unit}`.toLocaleLowerCase('id');
+      const normalizedStatus=String(row.status||'').toLowerCase()==='aktif'?'Aktif':'Tidak Aktif';
+      return (!nameQuery||String(row.full_name||'').toLocaleLowerCase('id').includes(nameQuery))&&
+        (!searchQuery||searchText.includes(searchQuery))&&(!selectedUnits.length||selectedUnits.includes(unit))&&
+        (!selectedStatuses.length||selectedStatuses.includes(normalizedStatus))&&
+        (!selectedRole||row.position===selectedRole)&&(!selectedPeriod||String(row.period_id)===selectedPeriod);
+    });
+    const keys={name:row=>row.full_name||'',role:row=>row.position||'',unit:row=>memberRelation('Sekbid',row.sekbid_id,'name')};
+    rows.sort((a,b)=>String(keys[sort](a)).localeCompare(String(keys[sort](b)),'id'));
+    $('#members-count').textContent=`Menampilkan ${rows.length} dari ${S.currentTotal} pengurus`;
+    if(!rows.length) {
+      card.innerHTML=`<div class="table-empty member-empty"><div class="empty-icon">${UI.icon('users')}</div><strong>${S.currentTotal?'Tidak ada pengurus yang cocok':'Belum ada data pengurus'}</strong><span>${S.currentTotal?'Coba ubah filter yang dipilih.':'Data yang ditambahkan akan tampil di sini.'}</span>${!S.currentTotal&&can('Members','add')?'<div style="margin-top:14px"><button class="button button-primary" id="empty-add">'+UI.icon('plus')+' Tambah pengurus pertama</button></div>':''}</div>`;
+      $('#empty-add')?.addEventListener('click',()=>openRecordModal('Members',null));
+      return;
+    }
+    const cards=rows.map(row=>{
+      const name=String(row.full_name||'Pengurus');
+      const unit=memberRelation('Sekbid',row.sekbid_id,'name');
+      const period=memberRelation('Periods',row.period_id,'period_name');
+      const active=String(row.status||'').toLowerCase()==='aktif';
+      const contact=row.phone?`<a class="member-contact" href="tel:${UI.esc(String(row.phone).replace(/[^\d+]/g,''))}">☎ ${UI.esc(row.phone)}</a>`:row.email?`<a class="member-contact" href="mailto:${UI.esc(row.email)}">${UI.icon('mail')}${UI.esc(row.email)}</a>`:'<span class="member-contact muted">Kontak belum tersedia</span>';
+      const avatar=`<div class="member-avatar"><span class="member-avatar-fallback" aria-hidden="true">${UI.esc(UI.initials(name))}</span>${row.photo_file_id?`<img class="member-avatar-photo" data-member-photo="${UI.esc(row.photo_file_id)}" alt="Foto profil ${UI.esc(name)}" loading="lazy" decoding="async">`:''}</div>`;
+      return `<article class="member-card"><div class="member-card-head">${avatar}<span class="status-pill ${active?'':'neutral'}">${UI.esc(row.status||'Tidak Aktif')}</span></div><h2>${UI.esc(name)}</h2><div class="member-role">${UI.esc(row.position||'Jabatan belum diatur')}</div><div class="member-unit">${UI.esc(unit||'Bidang belum ditentukan')}</div><span class="member-period">${UI.esc(period||'Periode belum ditentukan')}</span><div class="member-card-footer">${contact}<button class="row-action member-detail" type="button" data-member-detail="${UI.esc(row.member_id)}">Detail ${UI.icon('chevron')}</button></div></article>`;
+    }).join('');
+    const page=Math.floor(S.offset/500)+1;
+    const pageCount=Math.max(1,Math.ceil(S.currentTotal/500));
+    card.innerHTML=cards+(pageCount>1?`<div class="member-pagination"><button class="button button-ghost" id="members-prev" ${S.offset===0?'disabled':''}>Sebelumnya</button><span>Halaman ${page} dari ${pageCount}</span><button class="button button-ghost" id="members-next" ${S.offset+500>=S.currentTotal?'disabled':''}>Berikutnya</button></div>`:'');
+    $('#members-prev')?.addEventListener('click',()=>{S.offset=Math.max(0,S.offset-500);loadModuleRows('Members');});
+    $('#members-next')?.addEventListener('click',()=>{S.offset+=500;loadModuleRows('Members');});
+    $$('[data-member-detail]',card).forEach(button=>button.onclick=()=>{
+      const row=S.currentRows.find(item=>String(item.member_id)===button.dataset.memberDetail);
+      if(!row)return;
+      const fields=[['Jabatan',row.position],['Bidang',memberRelation('Sekbid',row.sekbid_id,'name')],['Periode',memberRelation('Periods',row.period_id,'period_name')],['Status',row.status],['Telepon',row.phone],['Email',row.email]];
+      const details=`<div class="member-detail-grid">${fields.map(([label,value])=>`<div><span>${UI.esc(label)}</span><strong>${UI.esc(value||'—')}</strong></div>`).join('')}</div>`;
+      const actions=can('Members','edit')?`<button class="button button-ghost" type="button" data-detail-close>Tutup</button><button class="button button-primary" type="button" id="member-edit">${UI.icon('edit')} Edit data</button>`:`<button class="button button-primary" type="button" data-detail-close>Tutup</button>`;
+      const modal=UI.modal(row.full_name||'Detail Pengurus',details,actions);
+      modal.querySelector('[data-detail-close]').onclick=UI.closeModal;
+      modal.querySelector('#member-edit')?.addEventListener('click',()=>{UI.closeModal();openRecordModal('Members',row);});
+    });
+    loadMemberPhotos(card);
+  }
+  function loadMemberPhotos(root) {
+    const images=$$('img[data-member-photo]',root);
+    if(!images.length)return;
+    const load=img=>{
+      const fileId=img.dataset.memberPhoto;
+      const avatar=img.closest('.member-avatar');
+      if(!fileId||!avatar||img.dataset.loading)return;
+      img.dataset.loading='true';
+      if(S.memberPhotoFailures.has(fileId)){avatar.classList.add('photo-error');img.remove();return;}
+      const cached=S.memberPhotoCache.get(fileId);
+      if(cached){img.src=cached;avatar.classList.add('photo-loaded');return;}
+      const reportFailure=error=>{
+        if(!img.isConnected)return;
+        S.memberPhotoFailures.add(fileId);
+        avatar.classList.remove('photo-loaded');
+        avatar.classList.add('photo-error');
+        avatar.title='Foto profil tidak dapat dimuat.';
+        img.remove();
+        console.error('Foto profil pengurus gagal dimuat.',error);
+        if(!S.memberPhotoErrorsNotified){
+          S.memberPhotoErrorsNotified=true;
+          UI.toast('Sebagian foto profil tidak dapat dimuat. Periksa file foto pada data pengurus.','error');
+        }
+      };
+      img.onerror=()=>reportFailure(new Error('Browser tidak dapat membaca berkas foto.'));
+      let request=S.memberPhotoPending.get(fileId);
+      if(!request){
+        const sessionToken=AUTH.token();
+        request=API.downloadFile(sessionToken,fileId).then(file=>{
+          if(AUTH.token()!==sessionToken)throw new Error('Sesi berakhir sebelum foto selesai dimuat.');
+          const mime=String(file?.mime_type||'');
+          const base64=String(file?.base64||'');
+          if(!mime.toLowerCase().startsWith('image/')||!base64)throw new Error('Berkas foto tidak memiliki format gambar yang valid.');
+          const src=`data:${mime};base64,${base64}`;
+          S.memberPhotoCache.set(fileId,src);
+          return src;
+        });
+        S.memberPhotoPending.set(fileId,request);
+        request.finally(()=>{if(S.memberPhotoPending.get(fileId)===request)S.memberPhotoPending.delete(fileId);}).catch(()=>{});
+      }
+      request.then(src=>{
+        if(!img.isConnected)return;
+        img.src=src;
+        avatar.classList.add('photo-loaded');
+      }).catch(reportFailure);
+    };
+    if('IntersectionObserver' in window){
+      const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){observer.unobserve(entry.target);load(entry.target);}}),{rootMargin:'160px'});
+      images.forEach(img=>observer.observe(img));
+    }else images.forEach(load);
   }
   function renderTable(entity, rows, result, customFields=[]) {
     const mod=MOD[entity], card=$('#records-table'); if(!card)return;
