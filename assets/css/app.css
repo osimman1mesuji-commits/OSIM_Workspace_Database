@@ -178,16 +178,26 @@ tbody tr:hover { background:var(--surface-soft); }
 .member-role { font-size:10px;color:var(--text);font-weight:700; }
 .member-unit { margin-top:3px;font-size:10px;color:var(--muted);min-height:15px; }
 .member-period { display:inline-flex;margin-top:10px;padding:4px 8px;border-radius:7px;background:var(--surface-tint);color:var(--green-deep);font-size:9px;font-weight:700; }
+.member-notes { display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;margin:9px 0 0;color:var(--muted);font-size:10px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere; }
 .member-card-footer { display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);margin-top:12px;padding-top:10px; }
 .member-contact { display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:9px; }
 .member-contact .icon { width:13px;height:13px; }
 .member-contact.muted { color:var(--muted); }
 .member-detail { width:auto;padding:0 5px;gap:2px;color:var(--green-deep);font-size:9px;white-space:nowrap; }
 .member-detail .icon { width:13px;height:13px; }
+.member-detail-notes { grid-column:1/-1; }
+.member-detail-notes strong { white-space:pre-wrap;overflow-wrap:anywhere; }
 .member-empty { grid-column:1/-1;background:var(--surface);border:1px solid var(--line);border-radius:15px; }
 .member-pagination { grid-column:1/-1;display:flex;justify-content:center;align-items:center;gap:12px;padding:8px;color:var(--muted);font-size:10px; }
 .member-grid.is-list { grid-template-columns:1fr; }
-.member-grid.is-list .member-card { display:grid;grid-template-columns:50px minmax(120px,1.3fr) minmax(100px,1fr) minmax(100px,1fr) auto auto;align-items:center;gap:12px;padding:11px 14px; }
+.member-grid.is-list .member-card { display:grid;grid-template-columns:50px minmax(120px,1.3fr) minmax(100px,1fr) minmax(100px,1fr) minmax(130px,1fr) auto;grid-template-areas:"head name role unit period footer" "head notes notes notes notes footer";align-items:center;gap:8px 12px;padding:11px 14px; }
+.member-grid.is-list .member-card-head { grid-area:head; }
+.member-grid.is-list .member-card h2 { grid-area:name; }
+.member-grid.is-list .member-role { grid-area:role; }
+.member-grid.is-list .member-unit { grid-area:unit; }
+.member-grid.is-list .member-period { grid-area:period; }
+.member-grid.is-list .member-notes { grid-area:notes;margin:0; }
+.member-grid.is-list .member-card-footer { grid-area:footer; }
 .member-grid.is-list .member-card h2,.member-grid.is-list .member-role,.member-grid.is-list .member-unit,.member-grid.is-list .member-period { margin:0;min-height:0; }
 .member-grid.is-list .member-card-footer { border:0;margin:0;padding:0; }
 /* Cards, settings and modal */

@@ -219,8 +219,9 @@
     return row?.[labelKey]||'';
   }
   function populateMemberFilters(rows) {
-    const units=[...new Set(rows.map(row=>memberRelation('Sekbid',row.sekbid_id,'name')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
-    const roles=[...new Set(rows.map(row=>String(row.position||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
+    const namedRows=rows.filter(row=>String(row.full_name||'').trim());
+    const units=[...new Set(namedRows.map(row=>memberRelation('Sekbid',row.sekbid_id,'name')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
+    const roles=[...new Set(namedRows.map(row=>String(row.position||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
     $('#member-unit-options').innerHTML=units.length?units.map((unit,index)=>`<label class="members-check"><input type="checkbox" name="member-unit" value="${UI.esc(unit)}"> ${UI.esc(unit)}</label>`).join(''):'<span class="form-hint">Belum ada data bidang.</span>';
     $('#member-role-filter').innerHTML='<option value="">Semua jabatan</option>'+roles.map(role=>`<option value="${UI.esc(role)}">${UI.esc(role)}</option>`).join('');
     const periodSelect=$('#member-period');
@@ -233,6 +234,27 @@
       if(active)periodSelect.value=active.period_id;
     }
   }
+  function memberRoleOrder(position) {
+    const role=String(position||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('id').replace(/[^a-z0-9]+/g,' ').trim();
+    if(role.includes('kepala madrasah'))return 0;
+    if(/\bwaka\b/.test(role)||role.includes('wakil kepala'))return 1;
+    if(role.includes('pembina'))return /ekskul|eksul|ekstra/.test(role)?3:2;
+    if(role.includes('wakil ketua')) {
+      const deputy=/(?:wakil ketua|ketua wakil)\s*(2|ii)\b/.test(role)?2:1;
+      return 4+deputy;
+    }
+    if(role.includes('ketua bidang')||role.includes('kepala bidang')||role.includes('ketua sekbid')||role.includes('kepala sekbid'))return 10;
+    if(role.includes('anggota'))return 11;
+    if(role.includes('wakil sekretaris'))return 8;
+    if(role.includes('sekretaris'))return 7;
+    if(role.includes('bendahara'))return 9;
+    if(role.includes('ketua'))return 4;
+    return 12;
+  }
+  function memberSekbidOrder(row) {
+    const value=Number(S.lookupMaps.Sekbid?.[row.sekbid_id]?.sort_order);
+    return Number.isFinite(value)?value:Number.POSITIVE_INFINITY;
+  }
   function renderMemberCards() {
     const card=$('#records-table');
     if(!card)return;
@@ -244,6 +266,7 @@
     const selectedPeriod=$('#member-period')?.value||'';
     const sort=$('#member-sort')?.value||'name';
     const rows=S.currentRows.filter(row=>{
+      if(!String(row.full_name||'').trim())return false;
       const unit=memberRelation('Sekbid',row.sekbid_id,'name');
       const searchText=`${row.full_name||''} ${row.position||''} ${unit}`.toLocaleLowerCase('id');
       const normalizedStatus=String(row.status||'').toLowerCase()==='aktif'?'Aktif':'Tidak Aktif';
@@ -252,8 +275,20 @@
         (!selectedStatuses.length||selectedStatuses.includes(normalizedStatus))&&
         (!selectedRole||row.position===selectedRole)&&(!selectedPeriod||String(row.period_id)===selectedPeriod);
     });
-    const keys={name:row=>row.full_name||'',role:row=>row.position||'',unit:row=>memberRelation('Sekbid',row.sekbid_id,'name')};
-    rows.sort((a,b)=>String(keys[sort](a)).localeCompare(String(keys[sort](b)),'id'));
+    const sortKeys={role:row=>row.position||'',unit:row=>memberRelation('Sekbid',row.sekbid_id,'name')};
+    rows.sort((a,b)=>{
+      const aRole=memberRoleOrder(a.position),bRole=memberRoleOrder(b.position);
+      if(aRole!==bRole)return aRole-bRole;
+      if(aRole===10||aRole===11) {
+        const orderDifference=memberSekbidOrder(a)-memberSekbidOrder(b);
+        if(orderDifference)return orderDifference;
+      }
+      if(![3,10,11].includes(aRole)&&sortKeys[sort]) {
+        const selectedDifference=String(sortKeys[sort](a)).localeCompare(String(sortKeys[sort](b)),'id');
+        if(selectedDifference)return selectedDifference;
+      }
+      return String(a.full_name||'').localeCompare(String(b.full_name||''),'id');
+    });
     $('#members-count').textContent=`Menampilkan ${rows.length} dari ${S.currentTotal} pengurus`;
     if(!rows.length) {
       card.innerHTML=`<div class="table-empty member-empty"><div class="empty-icon">${UI.icon('users')}</div><strong>${S.currentTotal?'Tidak ada pengurus yang cocok':'Belum ada data pengurus'}</strong><span>${S.currentTotal?'Coba ubah filter yang dipilih.':'Data yang ditambahkan akan tampil di sini.'}</span>${!S.currentTotal&&can('Members','add')?'<div style="margin-top:14px"><button class="button button-primary" id="empty-add">'+UI.icon('plus')+' Tambah pengurus pertama</button></div>':''}</div>`;
@@ -267,7 +302,8 @@
       const active=String(row.status||'').toLowerCase()==='aktif';
       const contact=row.phone?`<a class="member-contact" href="tel:${UI.esc(String(row.phone).replace(/[^\d+]/g,''))}">☎ ${UI.esc(row.phone)}</a>`:row.email?`<a class="member-contact" href="mailto:${UI.esc(row.email)}">${UI.icon('mail')}${UI.esc(row.email)}</a>`:'<span class="member-contact muted">Kontak belum tersedia</span>';
       const avatar=`<div class="member-avatar"><span class="member-avatar-fallback" aria-hidden="true">${UI.esc(UI.initials(name))}</span>${row.photo_file_id?`<img class="member-avatar-photo" data-member-photo="${UI.esc(row.photo_file_id)}" alt="Foto profil ${UI.esc(name)}" loading="lazy" decoding="async">`:''}</div>`;
-      return `<article class="member-card"><div class="member-card-head">${avatar}<span class="status-pill ${active?'':'neutral'}">${UI.esc(row.status||'Tidak Aktif')}</span></div><h2>${UI.esc(name)}</h2><div class="member-role">${UI.esc(row.position||'Jabatan belum diatur')}</div><div class="member-unit">${UI.esc(unit||'Bidang belum ditentukan')}</div><span class="member-period">${UI.esc(period||'Periode belum ditentukan')}</span><div class="member-card-footer">${contact}<button class="row-action member-detail" type="button" data-member-detail="${UI.esc(row.member_id)}">Detail ${UI.icon('chevron')}</button></div></article>`;
+      const notes=String(row.notes||'').trim();
+      return `<article class="member-card"><div class="member-card-head">${avatar}<span class="status-pill ${active?'':'neutral'}">${UI.esc(row.status||'Tidak Aktif')}</span></div><h2>${UI.esc(name)}</h2><div class="member-role">${UI.esc(row.position||'Jabatan belum diatur')}</div><div class="member-unit">${UI.esc(unit||'Bidang belum ditentukan')}</div><span class="member-period">${UI.esc(period||'Periode belum ditentukan')}</span>${notes?`<p class="member-notes">${UI.esc(notes)}</p>`:''}<div class="member-card-footer">${contact}<button class="row-action member-detail" type="button" data-member-detail="${UI.esc(row.member_id)}">Detail ${UI.icon('chevron')}</button></div></article>`;
     }).join('');
     const page=Math.floor(S.offset/500)+1;
     const pageCount=Math.max(1,Math.ceil(S.currentTotal/500));
@@ -278,7 +314,7 @@
       const row=S.currentRows.find(item=>String(item.member_id)===button.dataset.memberDetail);
       if(!row)return;
       const fields=[['Jabatan',row.position],['Bidang',memberRelation('Sekbid',row.sekbid_id,'name')],['Periode',memberRelation('Periods',row.period_id,'period_name')],['Status',row.status],['Telepon',row.phone],['Email',row.email]];
-      const details=`<div class="member-detail-grid">${fields.map(([label,value])=>`<div><span>${UI.esc(label)}</span><strong>${UI.esc(value||'—')}</strong></div>`).join('')}</div>`;
+      const details=`<div class="member-detail-grid">${fields.map(([label,value])=>`<div><span>${UI.esc(label)}</span><strong>${UI.esc(value||'—')}</strong></div>`).join('')}<div class="member-detail-notes"><span>Deskripsi</span><strong>${UI.esc(row.notes||'—')}</strong></div></div>`;
       const actions=can('Members','edit')?`<button class="button button-ghost" type="button" data-detail-close>Tutup</button><button class="button button-primary" type="button" id="member-edit">${UI.icon('edit')} Edit data</button>`:`<button class="button button-primary" type="button" data-detail-close>Tutup</button>`;
       const modal=UI.modal(row.full_name||'Detail Pengurus',details,actions);
       modal.querySelector('[data-detail-close]').onclick=UI.closeModal;
