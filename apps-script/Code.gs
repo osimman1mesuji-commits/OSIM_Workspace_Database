@@ -1,15 +1,15 @@
 /**
- * Ruang OSIM — Google Apps Script API
+ * OSIM Workspace — Google Apps Script API
  * Deploy as Web App: Execute as Me; access: Anyone.
  * Bind this project to the OSIM_DATABASE Google Spreadsheet.
  */
 const APP = {
-  name: 'Ruang OSIM',
+  name: 'OSIM Workspace',
   superAdminUsername: 'admin_OSIM_irfan(^_^)',
   sessionTtlMs: 8 * 60 * 60 * 1000,
   passwordRounds: 12000,
   maxUploadBytes: 4 * 1024 * 1024,
-  rootFolderName: 'Ruang OSIM Files'
+  rootFolderName: 'OSIM Workspace Files'
 };
 
 const SCHEMA = {
@@ -153,7 +153,7 @@ function seedDefaults_() {
   });
   const settings = readRows_('Settings');
   const defaults = [
-    ['app_name','Ruang OSIM','text','Nama aplikasi'],
+    ['app_name','OSIM Workspace','text','Nama aplikasi'],
     ['organization_name','OSIM','text','Nama organisasi'],
     ['school_name','','text','Nama madrasah/sekolah'],
     ['timezone','Asia/Jakarta','text','Zona waktu'],
@@ -427,7 +427,7 @@ function downloadFile_(req) {
 
 function backup_(req) {
   const a=auth_(req.token); if(a.user.role_id!=='super_admin') throw new Error('Hanya Super Admin yang dapat membuat backup.');
-  const ss=getDb_(); const copy=DriveApp.getFileById(ss.getId()).makeCopy('Ruang-OSIM-Backup-'+Utilities.formatDate(new Date(),'Asia/Jakarta','yyyyMMdd-HHmmss'),getOrCreateFolder_());
+  const ss=getDb_(); const copy=DriveApp.getFileById(ss.getId()).makeCopy('OSIM-Workspace-Backup-'+Utilities.formatDate(new Date(),'Asia/Jakarta','yyyyMMdd-HHmmss'),getOrCreateFolder_());
   const id=Utilities.getUuid(); appendObject_('Backup_Log',{backup_id:id,backup_type:'Google Sheets copy',file_id:copy.getId(),created_by:a.user.user_id,created_at:new Date().toISOString(),status:'success',notes:'Salinan spreadsheet database.'});
   audit_(a.user,'backup','Backup_Log',id,'Backup database dibuat.'); return {backup_id:id,file_name:copy.getName()};
 }
@@ -520,17 +520,24 @@ function hashPassword_(password, salt) {
   const pepper = PropertiesService.getScriptProperties().getProperty('PASSWORD_PEPPER');
   if (!pepper) throw new Error('PASSWORD_PEPPER belum dibuat. Jalankan setupDatabase() terlebih dahulu.');
 
-  // HMAC mendukung pasangan Byte[]/Byte[] untuk putaran berikutnya.
-  let bytes = Utilities.computeHmacSha256Signature(
+  // Selalu gunakan overload String, String. Hasil HMAC berupa Byte[],
+  // jadi ubah ke Base64 sebelum dipakai sebagai input putaran berikutnya.
+  const hmacKey = String(salt) + String(pepper);
+  let digest = Utilities.computeHmacSha256Signature(
     String(password),
-    String(salt) + String(pepper)
+    hmacKey,
+    Utilities.Charset.UTF_8
   );
-  const roundKey = Utilities.newBlob(String(salt)).getBytes();
 
   for (let i = 0; i < APP.passwordRounds; i++) {
-    bytes = Utilities.computeHmacSha256Signature(bytes, roundKey);
+    digest = Utilities.computeHmacSha256Signature(
+      Utilities.base64Encode(digest),
+      hmacKey,
+      Utilities.Charset.UTF_8
+    );
   }
-  return Utilities.base64Encode(bytes);
+
+  return Utilities.base64Encode(digest);
 }
 function digest_(text){ return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,String(text))); }
 function parseRequest_(e){ if(!e||!e.postData||!e.postData.contents) throw new Error('Permintaan kosong.'); try{return JSON.parse(e.postData.contents);}catch(_){throw new Error('Format JSON tidak valid.');} }
