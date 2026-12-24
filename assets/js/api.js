@@ -131,6 +131,7 @@
     logout: async token => { try { return await request('logout', { token }); } finally { clearCache(); activeToken = ''; } },
     list,
     save: (token, entity, data) => mutate('save', { token, entity, data }),
+    saveManyProker: (token, records) => mutate('saveManyProker', { token, records }),
     archive: (token, entity, id) => mutate('archive', { token, entity, id }),
     summary,
     createAccount: (token, data) => mutate('createAccount', { token, ...data }),

@@ -79,6 +79,7 @@ function doPost(e) {
         case 'changePassword': result = changePassword_(req); break;
         case 'list': result = listRecords_(req); break;
         case 'save': result = saveRecord_(req); break;
+        case 'saveManyProker': result = saveManyProker_(req); break;
         case 'archive': result = archiveRecord_(req); break;
         case 'createAccount': result = createAccount_(req); break;
         case 'setUserPassword': result = setUserPassword_(req); break;
@@ -92,7 +93,7 @@ function doPost(e) {
       }
       return result;
     };
-    const mutating = ['bootstrap','changePassword','save','archive','createAccount','setUserPassword','permissionSave','settingsSave','uploadFile','backup'].indexOf(action)>=0;
+    const mutating = ['bootstrap','changePassword','save','saveManyProker','archive','createAccount','setUserPassword','permissionSave','settingsSave','uploadFile','backup'].indexOf(action)>=0;
     const result = mutating ? withScriptLock_(dispatch) : dispatch();
     return json_({ ok: true, data: result });
   } catch (err) {
@@ -324,6 +325,39 @@ function saveRecord_(req) {
   return stripSecrets_(saved);
 }
 
+function saveManyProker_(req) {
+  const a=auth_(req.token);
+  requirePermission_(a.user,'Proker','can_add');
+  const records=req.records;
+  if(!Array.isArray(records)||!records.length) throw new Error('Tambahkan setidaknya satu kegiatan.');
+  if(records.length>100) throw new Error('Maksimal 100 kegiatan per batch.');
+  const now=new Date().toISOString();
+  const prepared=records.map(function(data,index) {
+    if(!data||typeof data!=='object'||Array.isArray(data)) throw new Error('Data kegiatan ke-'+(index+1)+' tidak valid.');
+    if(String(data.proker_id||'').trim()) throw new Error('Batch hanya dapat menambahkan Proker baru.');
+    const clean={};
+    SCHEMA.Proker.forEach(function(key) {
+      if(Object.prototype.hasOwnProperty.call(data,key)&&['proker_id','created_at','updated_at','is_archived'].indexOf(key)<0) clean[key]=safeCell_(data[key]);
+    });
+    validateRecord_('Proker',clean);
+    clean.proker_id=Utilities.getUuid();
+    clean.created_at=now;
+    clean.updated_at=now;
+    clean.is_archived='FALSE';
+    return clean;
+  });
+  appendObjects_('Proker',prepared);
+  try {
+    appendObjects_('Activity_Log',prepared.map(function(record) {
+      return {log_id:Utilities.getUuid(),actor_user_id:a.user.user_id,actor_username:a.user.username,action:'add',module:'Proker',record_id:record.proker_id,summary:'Data ditambahkan melalui input massal.',timestamp:now,ip_hint:''};
+    }));
+  } catch(error) {
+    Logger.log('Data Proker batch tersimpan, tetapi audit log gagal: '+String(error&&error.message||error));
+    return {items:prepared.map(stripSecrets_),warning:'Data tersimpan, tetapi pencatatan audit gagal. Hubungi administrator sebelum mengulangi batch.'};
+  }
+  return {items:prepared.map(stripSecrets_)};
+}
+
 function archiveRecord_(req) {
   const a=auth_(req.token); const entity=String(req.entity||''); ensureEntity_(entity); requirePermission_(a.user,entity,'can_archive');
   if (['Users','Roles','Permissions','Activity_Log','Backup_Log'].indexOf(entity)>=0) throw new Error('Data sistem ini tidak dapat diarsipkan dari menu umum.');
@@ -546,6 +580,17 @@ function safeError_(err){ return String(err&&err.message?err.message:err).slice(
 function getDb_(){ const props=PropertiesService.getScriptProperties(); const id=props.getProperty('DATABASE_ID'); if(id){try{return SpreadsheetApp.openById(id);}catch(_){throw new Error('Spreadsheet database tidak dapat dibuka. Periksa akses pemilik dan DATABASE_ID.');}} const ss=SpreadsheetApp.getActiveSpreadsheet(); if(!ss) throw new Error('Apps Script harus terikat ke Google Sheets database.'); if(ss.getId)props.setProperty('DATABASE_ID',ss.getId()); return ss; }
 function readRows_(name){ const sh=getDb_().getSheetByName(name); if(!sh||sh.getLastRow()<2) return []; const values=sh.getRange(1,1,sh.getLastRow(),sh.getLastColumn()).getValues(); const headers=values.shift().map(String); return values.filter(function(row){return row.some(function(v){return v!==''&&v!==null;});}).map(function(row){const o={};headers.forEach(function(h,i){let v=row[i];if(v instanceof Date)v=v.toISOString();o[h]=v===null?'':v;});return o;}); }
 function appendObject_(name,obj){ const sh=getDb_().getSheetByName(name); const headers=SCHEMA[name]||sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String); const row=headers.map(function(h){return Object.prototype.hasOwnProperty.call(obj,h)?obj[h]:'';}); sh.appendRow(row); }
+function appendObjects_(name,objects){
+  if(!objects.length)return;
+  const sh=getDb_().getSheetByName(name);
+  if(!sh)throw new Error('Tab database tidak ditemukan: '+name+'.');
+  const headers=SCHEMA[name]||sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String);
+  const rows=objects.map(function(obj){return headers.map(function(header){return Object.prototype.hasOwnProperty.call(obj,header)?obj[header]:'';});});
+  const startRow=sh.getLastRow()+1;
+  if(startRow+rows.length-1>sh.getMaxRows())sh.insertRowsAfter(sh.getMaxRows(),startRow+rows.length-1-sh.getMaxRows());
+  if(headers.length>sh.getMaxColumns())sh.insertColumnsAfter(sh.getMaxColumns(),headers.length-sh.getMaxColumns());
+  sh.getRange(startRow,1,rows.length,headers.length).setValues(rows);
+}
 function upsertObject_(name,idKey,obj){ const existing=obj[idKey]?findById_(name,idKey,obj[idKey]):null; if(existing){updateById_(name,idKey,obj[idKey],obj); return findById_(name,idKey,obj[idKey]);} appendObject_(name,obj); return obj; }
 function findById_(name,key,value){ return readRows_(name).find(function(r){return String(r[key])===String(value);})||null; }
 function findUserByUsername_(username){ return readRows_('Users').find(function(r){return String(r.username)===String(username)&&String(r.is_archived).toLowerCase()!=='true';})||null; }

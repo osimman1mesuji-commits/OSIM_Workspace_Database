@@ -452,7 +452,7 @@
     const activePeriod=(periods.items||[]).find(period=>truth(period.is_active)||String(period.status||'').toLowerCase()==='aktif');
     const sekbidOptions=(sekbids.items||[]).map(row=>`<option value="${UI.esc(row.sekbid_id)}">${UI.esc(row.name||row.sekbid_id)}</option>`).join('');
     const periodOptions=(periods.items||[]).map(row=>`<option value="${UI.esc(row.period_id)}" ${activePeriod&&String(activePeriod.period_id)===String(row.period_id)?'selected':''}>${UI.esc(row.period_name||row.period_id)}</option>`).join('');
-    const content=`<div class="proker-bulk-shared"><div class="form-field"><label for="bulk-sekbid">Sekbid untuk batch ini *</label><select id="bulk-sekbid" required><option value="">Pilih satu Sekbid</option>${sekbidOptions}</select></div><div class="form-field"><label for="bulk-period">Periode</label><select id="bulk-period"><option value="">Tanpa periode</option>${periodOptions}</select></div><div class="form-field"><label for="bulk-status">Status awal</label><select id="bulk-status"><option>Rencana</option><option>Persiapan</option><option>Berjalan</option></select></div></div><div class="inline-note proker-bulk-note">Semua baris dalam batch ini menggunakan Sekbid yang sama. Isi satu baris untuk setiap kegiatan. Baris yang seluruh kolomnya kosong akan diabaikan.</div><div id="bulk-proker-rows"></div><div class="proker-bulk-actions"><button class="button button-ghost" type="button" id="bulk-add-row">${UI.icon('plus')} Tambah baris</button><span class="form-hint" id="bulk-row-count"></span></div>`;
+    const content=`<div class="proker-bulk-shared"><div class="form-field"><label for="bulk-sekbid">Sekbid untuk batch ini *</label><select id="bulk-sekbid" required><option value="">Pilih satu Sekbid</option>${sekbidOptions}</select></div><div class="form-field"><label for="bulk-period">Periode</label><select id="bulk-period"><option value="">Tanpa periode</option>${periodOptions}</select></div><div class="form-field"><label for="bulk-status">Status awal</label><select id="bulk-status"><option>Rencana</option><option>Persiapan</option><option>Berjalan</option></select></div></div><div class="inline-note proker-bulk-note">Semua baris memakai Sekbid yang sama. Isi satu baris per kegiatan; baris kosong diabaikan. Maksimal 100 kegiatan per batch.</div><div id="bulk-proker-rows"></div><div class="proker-bulk-actions"><button class="button button-ghost" type="button" id="bulk-add-row">${UI.icon('plus')} Tambah baris</button><span class="form-hint" id="bulk-row-count"></span></div>`;
     const modal=UI.modal('Input massal Program Kerja',content,'<button class="button button-ghost" type="button" data-bulk-cancel>Batal</button><button class="button button-primary" type="button" id="bulk-save">'+UI.icon('check')+' Simpan batch</button>');
     modal.classList.add('proker-bulk-modal');
     const rowContainer=modal.querySelector('#bulk-proker-rows');
@@ -488,33 +488,32 @@
       if(missing){missing.reportValidity();return;}
       const budgetInputs=[...rowContainer.querySelectorAll('[data-bulk-field="budget"]')].filter(input=>input.value!==''&&!input.checkValidity());
       if(budgetInputs.length){budgetInputs[0].reportValidity();return;}
+      if(rows.length>100){UI.toast('Maksimal 100 kegiatan per batch.','error');return;}
+      const records=rows.map(row=>{
+        const record={sekbid_id:sekbidId,period_id:modal.querySelector('#bulk-period').value,status:modal.querySelector('#bulk-status').value,progress:0};
+        row.querySelectorAll('[data-bulk-field]').forEach(input=>{
+          const value=input.value.trim();
+          record[input.dataset.bulkField]=input.dataset.bulkField==='budget'&&value?Number(value):value;
+        });
+        return record;
+      });
       const button=modal.querySelector('#bulk-save');
       button.disabled=true;
       modal.querySelector('#bulk-add-row').disabled=true;
       modal.querySelectorAll('.modal-body input,.modal-body select,.modal-body textarea,[data-remove-bulk-row]').forEach(control=>control.disabled=true);
-      let saved=0;
       try {
-        for(const row of rows) {
-          const record={sekbid_id:sekbidId,period_id:modal.querySelector('#bulk-period').value,status:modal.querySelector('#bulk-status').value,progress:0};
-          row.querySelectorAll('[data-bulk-field]').forEach(input=>{
-            const value=input.value.trim();
-            record[input.dataset.bulkField]=input.dataset.bulkField==='budget'&&value?Number(value):value;
-          });
-          button.textContent=`Menyimpan ${saved+1} dari ${rows.length}…`;
-          await API.save(AUTH.token(),'Proker',record);
-          saved++;
-          row.remove();
-          updateCount();
-        }
+        button.textContent=`Menyimpan ${records.length} kegiatan…`;
+        const result=await API.saveManyProker(AUTH.token(),records);
         UI.closeModal();
-        UI.toast(`${saved} kegiatan berhasil disimpan.`,'success');
+        const savedCount=result?.items?.length??records.length;
+        UI.toast(result?.warning?`${savedCount} kegiatan tersimpan. ${result.warning}`:`${savedCount} kegiatan berhasil disimpan.`,result?.warning?'error':'success');
         loadModuleRows('Proker',true);
       } catch(error) {
         button.disabled=false;
         button.innerHTML=`${UI.icon('check')} Lanjutkan simpan`;
         modal.querySelector('#bulk-add-row').disabled=false;
         modal.querySelectorAll('.modal-body input,.modal-body select,.modal-body textarea,[data-remove-bulk-row]').forEach(control=>control.disabled=false);
-        UI.toast(`${saved} kegiatan tersimpan. Penyimpanan terhenti: ${error.message}. Baris yang tersisa tetap di formulir.`,'error');
+        UI.toast(`Batch belum terkonfirmasi: ${error.message}. Data tetap di formulir; periksa daftar Proker sebelum mencoba lagi agar tidak membuat duplikat.`,'error');
       }
     };
     addRow();addRow();addRow();
