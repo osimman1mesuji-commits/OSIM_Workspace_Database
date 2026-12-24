@@ -189,9 +189,10 @@
       await loadModuleRows(entity);
       return;
     }
-    root.innerHTML=`<div class="page-heading"><div><div class="eyebrow">${UI.esc(mod.group)}</div><h1>${UI.esc(mod.title)}</h1><p>${UI.esc(mod.description)}</p></div><div class="heading-actions">${can(entity,'add')?`<button class="button button-primary" id="add-record">${UI.icon('plus')} Tambah ${UI.esc(mod.singular)}</button>`:''}</div></div><section class="table-toolbar"><div class="table-toolbar-left"><div class="search-wrap">${UI.icon('search')}<input id="table-search" placeholder="Cari ${UI.esc(mod.title.toLowerCase())}…"></div><button class="button button-ghost" id="table-refresh">${UI.icon('refresh')} Perbarui</button></div><div class="table-toolbar-right"><button class="button button-ghost" id="export-csv">${UI.icon('download')} Ekspor CSV</button><span class="form-hint" id="record-count"></span></div></section><section class="table-card" id="records-table"><div class="table-empty"><div class="empty-icon">${UI.icon('refresh')}</div><strong>Memuat data</strong><span>Data diambil dari database organisasi.</span></div></section>`;
+    root.innerHTML=`<div class="page-heading"><div><div class="eyebrow">${UI.esc(mod.group)}</div><h1>${UI.esc(mod.title)}</h1><p>${UI.esc(mod.description)}</p></div><div class="heading-actions">${can(entity,'add')?`${entity==='Proker'?'<button class="button button-ghost" id="add-bulk-proker">Input massal</button>':''}<button class="button button-primary" id="add-record">${UI.icon('plus')} Tambah ${UI.esc(mod.singular)}</button>`:''}</div></div><section class="table-toolbar"><div class="table-toolbar-left"><div class="search-wrap">${UI.icon('search')}<input id="table-search" placeholder="Cari ${UI.esc(mod.title.toLowerCase())}…"></div><button class="button button-ghost" id="table-refresh">${UI.icon('refresh')} Perbarui</button></div><div class="table-toolbar-right"><button class="button button-ghost" id="export-csv">${UI.icon('download')} Ekspor CSV</button><span class="form-hint" id="record-count"></span></div></section><section class="table-card" id="records-table"><div class="table-empty"><div class="empty-icon">${UI.icon('refresh')}</div><strong>Memuat data</strong><span>Data diambil dari database organisasi.</span></div></section>`;
     $('#table-refresh').onclick=()=>loadModuleRows(entity,true);
     $('#add-record')?.addEventListener('click',()=>openRecordModal(entity,null));
+    $('#add-bulk-proker')?.addEventListener('click',openBulkProkerModal);
     $('#export-csv').onclick=()=>exportCurrentCsv(entity);
     const search=$('#table-search');let timer;
     search.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{S.query=search.value.trim();S.offset=0;loadModuleRows(entity);},250);});
@@ -436,6 +437,87 @@
     };
     // File inputs upload immediately after selection; only IDs are stored in the record.
     modal.querySelectorAll('input[type="file"]').forEach(input=>input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.size>4*1024*1024){UI.toast('Ukuran file maksimal 4 MB.','error');input.value='';return;}const hint=input.parentElement.querySelector('.form-hint');if(hint)hint.textContent='Mengunggah file…';try{const uploaded=await API.uploadFile(AUTH.token(),file);input.dataset.fileId=uploaded.file_id;if(hint)hint.textContent='Terunggah: '+uploaded.file_name+' · ID '+uploaded.file_id;}catch(e){if(hint)hint.textContent=e.message;UI.toast(e.message,'error');}}));
+  }
+  async function openBulkProkerModal() {
+    let sekbids,periods;
+    try {
+      [sekbids,periods]=await Promise.all([
+        API.list(AUTH.token(),'Sekbid',{limit:500,offset:0,cacheTtlMs:API.CACHE_TTL.relation}),
+        API.list(AUTH.token(),'Periods',{limit:500,offset:0,cacheTtlMs:API.CACHE_TTL.relation})
+      ]);
+    } catch(error) {
+      UI.toast(`Data Sekbid/Periode gagal dimuat: ${error.message}`,'error');
+      return;
+    }
+    const activePeriod=(periods.items||[]).find(period=>truth(period.is_active)||String(period.status||'').toLowerCase()==='aktif');
+    const sekbidOptions=(sekbids.items||[]).map(row=>`<option value="${UI.esc(row.sekbid_id)}">${UI.esc(row.name||row.sekbid_id)}</option>`).join('');
+    const periodOptions=(periods.items||[]).map(row=>`<option value="${UI.esc(row.period_id)}" ${activePeriod&&String(activePeriod.period_id)===String(row.period_id)?'selected':''}>${UI.esc(row.period_name||row.period_id)}</option>`).join('');
+    const content=`<div class="proker-bulk-shared"><div class="form-field"><label for="bulk-sekbid">Sekbid untuk batch ini *</label><select id="bulk-sekbid" required><option value="">Pilih satu Sekbid</option>${sekbidOptions}</select></div><div class="form-field"><label for="bulk-period">Periode</label><select id="bulk-period"><option value="">Tanpa periode</option>${periodOptions}</select></div><div class="form-field"><label for="bulk-status">Status awal</label><select id="bulk-status"><option>Rencana</option><option>Persiapan</option><option>Berjalan</option></select></div></div><div class="inline-note proker-bulk-note">Semua baris dalam batch ini menggunakan Sekbid yang sama. Isi satu baris untuk setiap kegiatan. Baris yang seluruh kolomnya kosong akan diabaikan.</div><div id="bulk-proker-rows"></div><div class="proker-bulk-actions"><button class="button button-ghost" type="button" id="bulk-add-row">${UI.icon('plus')} Tambah baris</button><span class="form-hint" id="bulk-row-count"></span></div>`;
+    const modal=UI.modal('Input massal Program Kerja',content,'<button class="button button-ghost" type="button" data-bulk-cancel>Batal</button><button class="button button-primary" type="button" id="bulk-save">'+UI.icon('check')+' Simpan batch</button>');
+    modal.classList.add('proker-bulk-modal');
+    const rowContainer=modal.querySelector('#bulk-proker-rows');
+    const updateCount=()=>{
+      const rows=rowContainer.querySelectorAll('.proker-bulk-row');
+      rows.forEach((row,index)=>{
+        row.querySelector('.proker-bulk-row-head strong').textContent=`Kegiatan ${index+1}`;
+        row.querySelector('[data-remove-bulk-row]').setAttribute('aria-label',`Hapus baris kegiatan ${index+1}`);
+      });
+      modal.querySelector('#bulk-row-count').textContent=`${rows.length} baris`;
+    };
+    const addRow=()=>{
+      const index=rowContainer.querySelectorAll('.proker-bulk-row').length+1;
+      const row=document.createElement('section');
+      row.className='proker-bulk-row';
+      row.innerHTML=`<div class="proker-bulk-row-head"><strong>Kegiatan ${index}</strong><button class="row-action" type="button" data-remove-bulk-row aria-label="Hapus baris kegiatan ${index}">${UI.icon('archive')}</button></div><div class="proker-bulk-row-fields"><div class="form-field"><label>Program *</label><input data-bulk-field="program_name" required placeholder="Nama program"></div><div class="form-field"><label>Kegiatan *</label><input data-bulk-field="activity_name" required placeholder="Nama kegiatan"></div><div class="form-field"><label>Sasaran</label><input data-bulk-field="target" placeholder="Sasaran"></div><div class="form-field"><label>Pelaksana</label><input data-bulk-field="executor" placeholder="Pelaksana"></div><div class="form-field"><label>Anggaran (Rp)</label><input data-bulk-field="budget" type="number" min="0" step="any" placeholder="0"></div><div class="form-field"><label>Waktu pelaksanaan</label><input data-bulk-field="execution_time" placeholder="Contoh: setiap Jumat"></div><div class="form-field"><label>Tanggal mulai</label><input data-bulk-field="start_date" type="date"></div><div class="form-field"><label>Tanggal selesai</label><input data-bulk-field="end_date" type="date"></div><div class="form-field"><label>Tempat</label><input data-bulk-field="place" placeholder="Tempat kegiatan"></div><div class="form-field span-2"><label>Catatan</label><textarea data-bulk-field="notes" placeholder="Sumber anggaran, kategori BAB III, atau keterangan lain"></textarea></div></div>`;
+      row.querySelector('[data-remove-bulk-row]').onclick=()=>{row.remove();updateCount();};
+      rowContainer.append(row);
+      updateCount();
+      row.querySelector('[data-bulk-field="program_name"]').focus();
+    };
+    modal.querySelector('[data-bulk-cancel]').onclick=UI.closeModal;
+    modal.querySelector('#bulk-add-row').onclick=addRow;
+    modal.querySelector('#bulk-save').onclick=async()=>{
+      const sekbidId=modal.querySelector('#bulk-sekbid').value;
+      if(!sekbidId){modal.querySelector('#bulk-sekbid').reportValidity();return;}
+      const rows=[...rowContainer.querySelectorAll('.proker-bulk-row')].filter(row=>[...row.querySelectorAll('[data-bulk-field]')].some(input=>input.value.trim()));
+      if(!rows.length){UI.toast('Tambahkan setidaknya satu kegiatan.','error');return;}
+      const missing=rows.flatMap(row=>[...row.querySelectorAll('[data-bulk-field][required]')]).find(input=>{
+        input.setCustomValidity(input.value.trim()?'':'Kolom ini wajib diisi.');
+        return !input.value.trim();
+      });
+      if(missing){missing.reportValidity();return;}
+      const budgetInputs=[...rowContainer.querySelectorAll('[data-bulk-field="budget"]')].filter(input=>input.value!==''&&!input.checkValidity());
+      if(budgetInputs.length){budgetInputs[0].reportValidity();return;}
+      const button=modal.querySelector('#bulk-save');
+      button.disabled=true;
+      modal.querySelector('#bulk-add-row').disabled=true;
+      modal.querySelectorAll('.modal-body input,.modal-body select,.modal-body textarea,[data-remove-bulk-row]').forEach(control=>control.disabled=true);
+      let saved=0;
+      try {
+        for(const row of rows) {
+          const record={sekbid_id:sekbidId,period_id:modal.querySelector('#bulk-period').value,status:modal.querySelector('#bulk-status').value,progress:0};
+          row.querySelectorAll('[data-bulk-field]').forEach(input=>{
+            const value=input.value.trim();
+            record[input.dataset.bulkField]=input.dataset.bulkField==='budget'&&value?Number(value):value;
+          });
+          button.textContent=`Menyimpan ${saved+1} dari ${rows.length}…`;
+          await API.save(AUTH.token(),'Proker',record);
+          saved++;
+          row.remove();
+          updateCount();
+        }
+        UI.closeModal();
+        UI.toast(`${saved} kegiatan berhasil disimpan.`,'success');
+        loadModuleRows('Proker',true);
+      } catch(error) {
+        button.disabled=false;
+        button.innerHTML=`${UI.icon('check')} Lanjutkan simpan`;
+        modal.querySelector('#bulk-add-row').disabled=false;
+        modal.querySelectorAll('.modal-body input,.modal-body select,.modal-body textarea,[data-remove-bulk-row]').forEach(control=>control.disabled=false);
+        UI.toast(`${saved} kegiatan tersimpan. Penyimpanan terhenti: ${error.message}. Baris yang tersisa tetap di formulir.`,'error');
+      }
+    };
+    addRow();addRow();addRow();
   }
   function parseOptions(raw){try{const p=JSON.parse(raw||'[]');return Array.isArray(p)?p:[];}catch(_){return[];}}
   async function renderFormField(field,record) {
