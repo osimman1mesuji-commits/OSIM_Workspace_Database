@@ -46,7 +46,7 @@ Ikuti `docs/INSTALL.md` secara berurutan. Jangan mulai dengan memasukkan data as
 
 1. URL API dibaca dari `API_URL` di `assets/js/config.js` dan dapat diganti melalui halaman koneksi di browser. Jika memakai deployment Apps Script lain, pastikan URL `/exec` yang dipakai sesuai.
 2. Aplikasi memakai POST JSON sebagai body tanpa custom header untuk menghindari preflight yang tidak perlu. Uji koneksi dari domain GitHub Pages setelah deployment.
-3. Fitur login awal adalah username/password. Login QR berpasangan belum diaktifkan di paket awal; mekanisme QR harus memakai challenge satu kali yang kedaluwarsa dan persetujuan dari sesi yang sudah login, bukan menyimpan password ke QR.
+3. Fitur login awal adalah username/password. Tautan `?username=...` hanya mengisi kolom username dan tetap meminta password; login QR berpasangan belum diaktifkan. Mekanisme login QR harus memakai challenge satu kali yang kedaluwarsa dan persetujuan dari sesi yang sudah login, bukan menyimpan password ke QR.
 4. Upload file maksimal 4 MB per file pada API awal. Dokumen disimpan privat di Drive; jangan mengubah file organisasi menjadi “Anyone with the link” untuk memudahkan akses.
 5. Template spreadsheet dapat dibuka di Google Sheets. Alternatifnya, buat spreadsheet kosong, pasang Apps Script terikat, lalu jalankan `setupDatabase()` untuk membangun tab otomatis.
 

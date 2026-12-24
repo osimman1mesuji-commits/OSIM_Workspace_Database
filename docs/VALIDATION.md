@@ -24,7 +24,7 @@
 
 ## Batasan rilis awal
 
-- Login awal memakai username/password. Login QR berpasangan belum diaktifkan.
+- Login awal memakai username/password. Tautan dengan `?username=...` mengisi username saja; password tetap wajib. Login QR berpasangan belum diaktifkan.
 - Hak akses awal berlaku per modul, belum membatasi data berdasarkan baris/sekbid secara otomatis.
 - Ukuran upload awal dibatasi 4 MB per file.
 - Menu dan susunan navigasi inti diedit pada konfigurasi frontend; penambahan/penataan kolom isi tabel dapat dilakukan melalui Field Manager.

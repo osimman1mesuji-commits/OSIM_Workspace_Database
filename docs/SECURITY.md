@@ -28,7 +28,7 @@
 - Token disimpan pada `sessionStorage`; perlindungannya bergantung pada keamanan frontend dan pencegahan XSS. Jangan menambahkan HTML mentah yang berasal dari pengguna.
 - Belum ada pembatasan data tingkat baris untuk ketua sekbid. Hak akses awal adalah per modul. Sebelum digunakan untuk informasi yang sangat sensitif, tambahkan pemeriksaan kepemilikan/sekbid di backend.
 - Pengiriman file dibatasi 4 MB per file pada endpoint awal.
-- Login QR belum aktif. QR login nantinya harus menggunakan challenge satu kali dengan masa berlaku pendek serta persetujuan dari perangkat yang sudah memiliki sesi sah. Jangan pernah menaruh password atau token sesi jangka panjang di QR.
+- Tautan QR boleh mengisi username melalui parameter URL `?username=...`, tetapi bukan autentikasi dan tetap memerlukan password. Login QR belum aktif; QR login nantinya harus menggunakan challenge satu kali dengan masa berlaku pendek serta persetujuan dari perangkat yang sudah memiliki sesi sah. Jangan pernah menaruh password atau token sesi jangka panjang di QR.
 - Pengaturan “role” dan permission perlu ditinjau pembina/Super Admin sebelum sistem digunakan untuk data resmi.
 - Apps Script dan Sheets memiliki kuota serta batas kapasitas layanan Google. Jika data dan jumlah pemakai membesar, evaluasi migrasi database ke layanan yang lebih sesuai.
 
