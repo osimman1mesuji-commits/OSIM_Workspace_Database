@@ -3,6 +3,7 @@
   const API = window.OSIM_API;
   const AUTH = window.OSIM_AUTH;
   const MOD = window.OSIM_MODULES;
+  const MEMBER_DIRECTORY = window.OSIM_MEMBER_DIRECTORY;
   const NAV = window.OSIM_NAV;
   const ASSET_BASE = window.location.pathname.indexOf(window.OSIM_CONFIG.BASE_PATH) === 0
     ? window.OSIM_CONFIG.BASE_PATH
@@ -10,6 +11,7 @@
   const $ = (s, root=document) => root.querySelector(s);
   const $$ = (s, root=document) => Array.from(root.querySelectorAll(s));
   const S = { user:null, permissions:{}, route:'dashboard', currentRows:[], currentTotal:0, offset:0, query:'', limit:100, theme:localStorage.getItem('osim_theme') || window.OSIM_CONFIG.DEFAULT_THEME, settings:{}, fieldConfigs:[], lookupMaps:{}, memberPhotoCache:new Map(), memberPhotoPending:new Map(), memberPhotoFailures:new Set(), memberPhotoErrorsNotified:false };
+  function clearMemberPhotoCache() { S.memberPhotoCache.clear();S.memberPhotoPending.clear();S.memberPhotoFailures.clear();S.memberPhotoErrorsNotified=false; }
   const roleNames = {super_admin:'Super Admin',advisor:'Pembina',chair:'Ketua OSIM',vice_chair:'Wakil Ketua',secretary:'Sekretaris',treasurer:'Bendahara',sekbid_lead:'Ketua Sekbid',member:'Anggota'};
   const ROUTE_SLUGS = Object.freeze({
     dashboard:'dasbor', Members:'pengurus', Sekbid:'sekbid', Member_Roles:'riwayat-jabatan', Periods:'periode',
@@ -86,7 +88,7 @@
   }
   function renderBootstrap() {
     $('#app').innerHTML=`<div class="auth-screen"><section class="auth-art"><div class="auth-brand"><img class="brand-logo" src="${ASSET_BASE}/assets/images/brand/logo.svg" alt="Logo OSIM"></div><div class="auth-art-copy"><div class="eyebrow">AKUN PERTAMA</div><h1>Bangun fondasi yang aman sejak awal.</h1><p>Akun Super Admin dibuat satu kali melalui kunci bootstrap. Setelah akun dibuat, pendaftaran awal otomatis ditutup.</p></div><div class="auth-art-foot">Akun khusus pemilik sistem</div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">BOOTSTRAP SUPER ADMIN</div><h2>Buat akun utama</h2><p class="subcopy">Username sudah ditetapkan. Buat password pribadi yang kuat dan simpan dengan aman.</p><div class="form-field"><label>Username Super Admin</label><input value="${UI.esc(window.OSIM_CONFIG.SUPER_ADMIN_USERNAME)}" readonly></div><form id="bootstrap-form" class="form-stack" style="margin-top:14px"><div class="form-field"><label>Kunci bootstrap sekali pakai</label><input id="bootstrap-key" autocomplete="off" required placeholder="Tempel kunci dari Execution log"></div><div class="form-field"><label>Password Super Admin</label><input id="bootstrap-password" type="password" minlength="12" required autocomplete="new-password" placeholder="Minimal 12 karakter"></div><div id="bootstrap-error" class="auth-error"></div><button class="button button-primary button-block" type="submit">${UI.icon('shield')} Buat Super Admin</button></form><div class="setup-note">Kunci berlaku 30 menit dan hanya dapat digunakan sekali. Jangan bagikan kunci atau password kepada siapa pun.</div></div></section></div>`;
-    $('#bootstrap-form').onsubmit=async e=>{e.preventDefault();const password=$('#bootstrap-password').value;if(password!==$('#bootstrap-confirm').value)return showFormError('bootstrap-error','Konfirmasi password tidak sama.');const btn=e.submitter;btn.disabled=true;btn.textContent='Membuat akun…';try{const session=await API.bootstrap($('#bootstrap-key').value.trim(),password);AUTH.set(session);S.user=session.user;const me=await API.me(session.token);S.permissions=me.permissions||{};renderApp();UI.toast('Super Admin berhasil dibuat.','success');}catch(err){showFormError('bootstrap-error',err.message);btn.disabled=false;btn.innerHTML=`${UI.icon('shield')} Buat Super Admin`;}};
+    $('#bootstrap-form').onsubmit=async e=>{e.preventDefault();const password=$('#bootstrap-password').value;if(password!==$('#bootstrap-confirm').value)return showFormError('bootstrap-error','Konfirmasi password tidak sama.');const btn=e.submitter;btn.disabled=true;btn.textContent='Membuat akun…';try{const session=await API.bootstrap($('#bootstrap-key').value.trim(),password);clearMemberPhotoCache();AUTH.set(session);S.user=session.user;const me=await API.me(session.token);S.permissions=me.permissions||{};renderApp();UI.toast('Super Admin berhasil dibuat.','success');}catch(err){showFormError('bootstrap-error',err.message);btn.disabled=false;btn.innerHTML=`${UI.icon('shield')} Buat Super Admin`;}};
   }
   function renderLogin(error='') {
     const params=new URLSearchParams(window.location.search);
@@ -97,7 +99,7 @@
       history.replaceState(history.state,'',`${window.location.pathname}${query?`?${query}`:''}${window.location.hash}`);
     }
     $('#app').innerHTML=`<div class="auth-screen"><section class="auth-art"><div class="auth-brand"><img class="brand-logo" src="${ASSET_BASE}/assets/images/brand/logo.svg" alt="Logo OSIM"></div><div class="auth-art-copy"><div class="eyebrow">SISTEM MANAJEMEN ORGANISASI</div><h1>Organisasi yang tertata, langkah yang lebih jelas.</h1><p>Satu tempat untuk berkoordinasi, menyusun program kerja, mengelola administrasi, dan menyimpan sejarah kepengurusan.</p></div><div class="auth-art-foot">Akses internal pengurus OSIM · ${new Date().getFullYear()}</div></section><section class="auth-panel"><div class="auth-card"><div class="eyebrow">SELAMAT DATANG KEMBALI</div><h2>Pengurus OSIM</h2><p class="subcopy">Gunakan akun yang dibuat oleh Admin.</p><form id="login-form" class="form-stack"><div class="form-field"><label>Username</label><input id="login-username" autocomplete="username" required placeholder="Masukkan username" value="${UI.esc(username)}"></div><div class="form-field"><label>Password</label><input id="login-password" type="password" autocomplete="current-password" required placeholder="Masukkan password"></div><div id="login-error" class="auth-error ${error?'show':''}">${UI.esc(error)}</div><button class="button button-primary button-block" type="submit">Masuk ${UI.icon('chevron')}</button></form><div class="setup-note">Akun tidak dapat dibuat melalui halaman ini. Hubungi Admin atau sekretaris OSIM apabila belum memiliki akun.</div><div class="form-hint">Login QR berpasangan akan ditambahkan setelah proses autentikasi dasar selesai diuji di deployment organisasi.</div></div></section></div>`;
-    $('#login-form').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;btn.textContent='Memverifikasi…';try{const session=await API.login($('#login-username').value,$('#login-password').value);AUTH.set(session);S.user=session.user;const me=await API.me(session.token);S.permissions=me.permissions||{};renderApp();UI.toast('Berhasil masuk.','success');}catch(err){showFormError('login-error',err.message);btn.disabled=false;btn.textContent='Masuk';}};
+    $('#login-form').onsubmit=async e=>{e.preventDefault();const btn=e.submitter;btn.disabled=true;btn.textContent='Memverifikasi…';try{const session=await API.login($('#login-username').value,$('#login-password').value);clearMemberPhotoCache();AUTH.set(session);S.user=session.user;const me=await API.me(session.token);S.permissions=me.permissions||{};renderApp();UI.toast('Berhasil masuk.','success');}catch(err){showFormError('login-error',err.message);btn.disabled=false;btn.textContent='Masuk';}};
   }
   function showFormError(id,msg){const el=$('#'+id);if(el){el.textContent=msg;el.classList.add('show');}}
   function can(module, action='view') {
@@ -123,7 +125,7 @@
   }
   function bindShell() {
     $('#side-nav').onclick=e=>{const btn=e.target.closest('[data-nav]');if(btn)navigate(btn.dataset.nav);};
-    $('#logout-button').onclick=async()=>{try{await API.logout(AUTH.token());}catch(_){}AUTH.clear();API.clearCache();S.memberPhotoCache.clear();S.memberPhotoPending.clear();S.memberPhotoFailures.clear();S.memberPhotoErrorsNotified=false;S.user=null;history.replaceState({route:'dashboard'},'',routeUrl('dashboard'));renderLogin();};
+    $('#logout-button').onclick=async()=>{try{await API.logout(AUTH.token());}catch(_){}AUTH.clear();API.clearCache();clearMemberPhotoCache();S.user=null;history.replaceState({route:'dashboard'},'',routeUrl('dashboard'));renderLogin();};
     $('#theme-toggle').onclick=()=>{const next=S.theme==='dark'?'light':'dark';applyTheme(next);$('#theme-toggle').innerHTML=UI.icon(next==='dark'?'sun':'moon');};
     $('#mobile-menu').onclick=()=>$('#sidebar').classList.toggle('open');
     $('#profile-button').onclick=()=>openChangePassword(false);
@@ -232,9 +234,9 @@
   function populateMemberFilters(rows) {
     const namedRows=rows.filter(row=>String(row.full_name||'').trim());
     const units=[...new Set(namedRows.map(row=>memberRelation('Sekbid',row.sekbid_id,'name')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
-    const roles=[...new Set(namedRows.map(row=>String(row.position||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
+    const roles=MEMBER_DIRECTORY.positionOptions(namedRows);
     $('#member-unit-options').innerHTML=units.length?units.map((unit,index)=>`<label class="members-check"><input type="checkbox" name="member-unit" value="${UI.esc(unit)}"> ${UI.esc(unit)}</label>`).join(''):'<span class="form-hint">Belum ada data bidang.</span>';
-    $('#member-role-filter').innerHTML='<option value="">Semua jabatan</option>'+roles.map(role=>`<option value="${UI.esc(role)}">${UI.esc(role)}</option>`).join('');
+    $('#member-role-filter').innerHTML='<option value="">Semua jabatan</option>'+roles.map(role=>`<option value="${UI.esc(role.value)}">${UI.esc(role.label)}</option>`).join('');
     const periodSelect=$('#member-period');
     const previous=periodSelect.value;
     const periods=Object.values(S.lookupMaps.Periods||{}).sort((a,b)=>String(b.start_date||'').localeCompare(String(a.start_date||'')));
@@ -244,27 +246,6 @@
       const active=periods.find(period=>truth(period.is_active)||String(period.status||'').toLowerCase()==='aktif');
       if(active)periodSelect.value=active.period_id;
     }
-  }
-  function memberRoleOrder(position) {
-    const role=String(position||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('id').replace(/[^a-z0-9]+/g,' ').trim();
-    if(role.includes('kepala madrasah'))return 0;
-    if(/\bwaka\b/.test(role)||role.includes('wakil kepala'))return 1;
-    if(role.includes('pembina'))return /ekskul|eksul|ekstra/.test(role)?3:2;
-    if(role.includes('wakil ketua')) {
-      const deputy=/(?:wakil ketua|ketua wakil)\s*(2|ii)\b/.test(role)?2:1;
-      return 4+deputy;
-    }
-    if(role.includes('ketua bidang')||role.includes('kepala bidang')||role.includes('ketua sekbid')||role.includes('kepala sekbid'))return 10;
-    if(role.includes('anggota'))return 11;
-    if(role.includes('wakil sekretaris'))return 8;
-    if(role.includes('sekretaris'))return 7;
-    if(role.includes('bendahara'))return 9;
-    if(role.includes('ketua'))return 4;
-    return 12;
-  }
-  function memberSekbidOrder(row) {
-    const value=Number(S.lookupMaps.Sekbid?.[row.sekbid_id]?.sort_order);
-    return Number.isFinite(value)?value:Number.POSITIVE_INFINITY;
   }
   function renderMemberCards() {
     const card=$('#records-table');
@@ -284,22 +265,9 @@
       return (!nameQuery||String(row.full_name||'').toLocaleLowerCase('id').includes(nameQuery))&&
         (!searchQuery||searchText.includes(searchQuery))&&(!selectedUnits.length||selectedUnits.includes(unit))&&
         (!selectedStatuses.length||selectedStatuses.includes(normalizedStatus))&&
-        (!selectedRole||row.position===selectedRole)&&(!selectedPeriod||String(row.period_id)===selectedPeriod);
+        MEMBER_DIRECTORY.matchesPosition(row.position,selectedRole)&&(!selectedPeriod||String(row.period_id)===selectedPeriod);
     });
-    const sortKeys={role:row=>row.position||'',unit:row=>memberRelation('Sekbid',row.sekbid_id,'name')};
-    rows.sort((a,b)=>{
-      const aRole=memberRoleOrder(a.position),bRole=memberRoleOrder(b.position);
-      if(aRole!==bRole)return aRole-bRole;
-      if(aRole===10||aRole===11) {
-        const orderDifference=memberSekbidOrder(a)-memberSekbidOrder(b);
-        if(orderDifference)return orderDifference;
-      }
-      if(![3,10,11].includes(aRole)&&sortKeys[sort]) {
-        const selectedDifference=String(sortKeys[sort](a)).localeCompare(String(sortKeys[sort](b)),'id');
-        if(selectedDifference)return selectedDifference;
-      }
-      return String(a.full_name||'').localeCompare(String(b.full_name||''),'id');
-    });
+    MEMBER_DIRECTORY.sortRows(rows,S.lookupMaps,sort);
     $('#members-count').textContent=`Menampilkan ${rows.length} dari ${S.currentTotal} pengurus`;
     if(!rows.length) {
       card.innerHTML=`<div class="table-empty member-empty"><div class="empty-icon">${UI.icon('users')}</div><strong>${S.currentTotal?'Tidak ada pengurus yang cocok':'Belum ada data pengurus'}</strong><span>${S.currentTotal?'Coba ubah filter yang dipilih.':'Data yang ditambahkan akan tampil di sini.'}</span>${!S.currentTotal&&can('Members','add')?'<div style="margin-top:14px"><button class="button button-primary" id="empty-add">'+UI.icon('plus')+' Tambah pengurus pertama</button></div>':''}</div>`;
@@ -312,9 +280,10 @@
       const period=memberRelation('Periods',row.period_id,'period_name');
       const active=String(row.status||'').toLowerCase()==='aktif';
       const contact=row.phone?`<a class="member-contact" href="tel:${UI.esc(String(row.phone).replace(/[^\d+]/g,''))}">☎ ${UI.esc(row.phone)}</a>`:row.email?`<a class="member-contact" href="mailto:${UI.esc(row.email)}">${UI.icon('mail')}${UI.esc(row.email)}</a>`:'<span class="member-contact muted">Kontak belum tersedia</span>';
-      const avatar=`<div class="member-avatar"><span class="member-avatar-fallback" aria-hidden="true">${UI.esc(UI.initials(name))}</span>${row.photo_file_id?`<img class="member-avatar-photo" data-member-photo="${UI.esc(row.photo_file_id)}" alt="Foto profil ${UI.esc(name)}" loading="lazy" decoding="async">`:''}</div>`;
-      const notes=String(row.notes||'').trim();
-      return `<article class="member-card"><div class="member-card-head">${avatar}<span class="status-pill ${active?'':'neutral'}">${UI.esc(row.status||'Tidak Aktif')}</span></div><h2>${UI.esc(name)}</h2><div class="member-role">${UI.esc(row.position||'Jabatan belum diatur')}</div><div class="member-unit">${UI.esc(unit||'Bidang belum ditentukan')}</div><span class="member-period">${UI.esc(period||'Periode belum ditentukan')}</span>${notes?`<p class="member-notes">${UI.esc(notes)}</p>`:''}<div class="member-card-footer">${contact}<button class="row-action member-detail" type="button" data-member-detail="${UI.esc(row.member_id)}">Detail ${UI.icon('chevron')}</button></div></article>`;
+      const thumbnailId=MEMBER_DIRECTORY.photoFileId(row);
+      const avatar=`<div class="member-avatar"><span class="member-avatar-fallback" aria-hidden="true">${UI.esc(UI.initials(name))}</span>${thumbnailId?`<img class="member-avatar-photo" data-member-photo="${UI.esc(thumbnailId)}" data-member-photo-fallback="${UI.esc(row.photo_thumbnail_file_id?row.photo_file_id||'':'')}" alt="Foto profil ${UI.esc(name)}" loading="lazy" decoding="async">`:''}</div>`;
+      const notes=MEMBER_DIRECTORY.description(row.notes);
+      return `<article class="member-card"><div class="member-card-head">${avatar}<span class="status-pill ${active?'':'neutral'}">${UI.esc(row.status||'Tidak Aktif')}</span></div><h2>${UI.esc(name)}</h2><div class="member-role">${UI.esc(row.position||'Jabatan belum diatur')}</div><div class="member-unit">${UI.esc(unit||'Bidang belum ditentukan')}</div><span class="member-period">${UI.esc(period||'Periode belum ditentukan')}</span><p class="member-notes">${UI.esc(notes)}</p><div class="member-card-footer">${contact}<button class="row-action member-detail" type="button" data-member-detail="${UI.esc(row.member_id)}">Detail ${UI.icon('chevron')}</button></div></article>`;
     }).join('');
     const page=Math.floor(S.offset/500)+1;
     const pageCount=Math.max(1,Math.ceil(S.currentTotal/500));
@@ -324,14 +293,42 @@
     $$('[data-member-detail]',card).forEach(button=>button.onclick=()=>{
       const row=S.currentRows.find(item=>String(item.member_id)===button.dataset.memberDetail);
       if(!row)return;
-      const fields=[['Jabatan',row.position],['Bidang',memberRelation('Sekbid',row.sekbid_id,'name')],['Periode',memberRelation('Periods',row.period_id,'period_name')],['Status',row.status],['Telepon',row.phone],['Email',row.email]];
-      const details=`<div class="member-detail-grid">${fields.map(([label,value])=>`<div><span>${UI.esc(label)}</span><strong>${UI.esc(value||'—')}</strong></div>`).join('')}<div class="member-detail-notes"><span>Deskripsi</span><strong>${UI.esc(row.notes||'—')}</strong></div></div>`;
+      const detailPhoto=`<div class="member-id-photo"><span class="member-id-initials">${UI.esc(UI.initials(row.full_name))}</span>${row.photo_file_id?`<img id="member-detail-photo" alt="Foto ${UI.esc(row.full_name||'pengurus')}" decoding="async">`:''}</div>`;
+      const fields=[['Jabatan',row.position],['Bidang / Sekbid',memberRelation('Sekbid',row.sekbid_id,'name')],['Periode',memberRelation('Periods',row.period_id,'period_name')],['Status',row.status],['Telepon',row.phone],['Email',row.email]];
+      const details=`<article class="member-id-card"><header class="member-id-brand"><img src="${ASSET_BASE}/assets/images/brand/favicon.svg" alt="Logo OSIM"><span><strong>RUANG OSIM</strong><small>KARTU IDENTITAS PENGURUS</small></span></header><section class="member-id-main">${detailPhoto}<div class="member-id-name"><h3>${UI.esc(row.full_name||'Pengurus')}</h3><span>${UI.esc(row.position||'Jabatan belum diatur')}</span><span class="status-pill ${String(row.status||'').toLowerCase()==='aktif'?'':'neutral'}">${UI.esc(row.status||'Status belum diatur')}</span></div></section><div class="member-detail-grid">${fields.map(([label,value])=>`<div><span>${UI.esc(label)}</span><strong>${UI.esc(value||'—')}</strong></div>`).join('')}<div class="member-detail-notes"><span>Deskripsi</span><strong>${UI.esc(MEMBER_DIRECTORY.description(row.notes))}</strong></div></div></article>`;
       const actions=can('Members','edit')?`<button class="button button-ghost" type="button" data-detail-close>Tutup</button><button class="button button-primary" type="button" id="member-edit">${UI.icon('edit')} Edit data</button>`:`<button class="button button-primary" type="button" data-detail-close>Tutup</button>`;
-      const modal=UI.modal(row.full_name||'Detail Pengurus',details,actions);
+      const modal=UI.modal('Detail Pengurus',details,actions);
       modal.querySelector('[data-detail-close]').onclick=UI.closeModal;
       modal.querySelector('#member-edit')?.addEventListener('click',()=>{UI.closeModal();openRecordModal('Members',row);});
+      if(row.photo_file_id)loadMemberDetailPhoto(modal.querySelector('#member-detail-photo'),row.photo_file_id);
     });
     loadMemberPhotos(card);
+  }
+  async function getMemberPhotoSource(fileId, sessionToken) {
+    const cacheKey=`${sessionToken}:${fileId}`;
+    if(S.memberPhotoCache.has(cacheKey))return S.memberPhotoCache.get(cacheKey);
+    let request=S.memberPhotoPending.get(cacheKey);
+    if(!request){
+      request=API.downloadFile(sessionToken,fileId).then(file=>{
+        if(AUTH.token()!==sessionToken)throw new Error('Sesi berakhir sebelum foto selesai dimuat.');
+        const mime=String(file?.mime_type||'');
+        const base64=String(file?.base64||'');
+        if(!mime.toLowerCase().startsWith('image/')||!base64)throw new Error('Berkas foto tidak memiliki format gambar yang valid.');
+        const src=`data:${mime};base64,${base64}`;
+        S.memberPhotoCache.set(cacheKey,src);
+        return src;
+      });
+      S.memberPhotoPending.set(cacheKey,request);
+      request.finally(()=>{if(S.memberPhotoPending.get(cacheKey)===request)S.memberPhotoPending.delete(cacheKey);}).catch(()=>{});
+    }
+    return request;
+  }
+  function displayMemberPhoto(img, source) {
+    return new Promise((resolve,reject)=>{
+      img.onload=()=>resolve();
+      img.onerror=()=>reject(new Error('Browser tidak dapat membaca gambar.'));
+      img.src=source;
+    });
   }
   function loadMemberPhotos(root) {
     const images=$$('img[data-member-photo]',root);
@@ -341,48 +338,56 @@
       const avatar=img.closest('.member-avatar');
       if(!fileId||!avatar||img.dataset.loading)return;
       img.dataset.loading='true';
-      if(S.memberPhotoFailures.has(fileId)){avatar.classList.add('photo-error');img.remove();return;}
-      const cached=S.memberPhotoCache.get(fileId);
-      if(cached){img.src=cached;avatar.classList.add('photo-loaded');return;}
-      const reportFailure=error=>{
-        if(!img.isConnected)return;
-        S.memberPhotoFailures.add(fileId);
-        avatar.classList.remove('photo-loaded');
-        avatar.classList.add('photo-error');
-        avatar.title='Foto profil tidak dapat dimuat.';
-        img.remove();
-        console.error('Foto profil pengurus gagal dimuat.',error);
-        if(!S.memberPhotoErrorsNotified){
-          S.memberPhotoErrorsNotified=true;
-          UI.toast('Sebagian foto profil tidak dapat dimuat. Periksa file foto pada data pengurus.','error');
+      const sessionToken=AUTH.token();
+      const cacheKey=`${sessionToken}:${fileId}`;
+      if(S.memberPhotoFailures.has(cacheKey)){avatar.classList.add('photo-error');img.remove();return;}
+      const load=async()=>{
+        try {
+          await displayMemberPhoto(img,await getMemberPhotoSource(fileId,sessionToken));
+          if(img.isConnected)avatar.classList.add('photo-loaded');
+        } catch(error) {
+          const fallbackId=img.dataset.memberPhotoFallback;
+          const fallbackKey=`${sessionToken}:${fallbackId}`;
+          if(fallbackId&&fallbackId!==fileId&&!S.memberPhotoFailures.has(fallbackKey)){
+            try {
+              await displayMemberPhoto(img,await getMemberPhotoSource(fallbackId,sessionToken));
+              if(img.isConnected)avatar.classList.add('photo-loaded');
+              return;
+            } catch(fallbackError) {
+              S.memberPhotoFailures.add(fallbackKey);
+              error=fallbackError;
+            }
+          }
+          if(!img.isConnected)return;
+          S.memberPhotoFailures.add(cacheKey);
+          avatar.classList.remove('photo-loaded');
+          avatar.classList.add('photo-error');
+          avatar.title='Foto profil tidak dapat dimuat.';
+          img.remove();
+          console.error('Foto profil pengurus gagal dimuat.',error);
+          if(!S.memberPhotoErrorsNotified){
+            S.memberPhotoErrorsNotified=true;
+            UI.toast('Sebagian foto profil tidak dapat dimuat. Periksa file foto pada data pengurus.','error');
+          }
         }
       };
-      img.onerror=()=>reportFailure(new Error('Browser tidak dapat membaca berkas foto.'));
-      let request=S.memberPhotoPending.get(fileId);
-      if(!request){
-        const sessionToken=AUTH.token();
-        request=API.downloadFile(sessionToken,fileId).then(file=>{
-          if(AUTH.token()!==sessionToken)throw new Error('Sesi berakhir sebelum foto selesai dimuat.');
-          const mime=String(file?.mime_type||'');
-          const base64=String(file?.base64||'');
-          if(!mime.toLowerCase().startsWith('image/')||!base64)throw new Error('Berkas foto tidak memiliki format gambar yang valid.');
-          const src=`data:${mime};base64,${base64}`;
-          S.memberPhotoCache.set(fileId,src);
-          return src;
-        });
-        S.memberPhotoPending.set(fileId,request);
-        request.finally(()=>{if(S.memberPhotoPending.get(fileId)===request)S.memberPhotoPending.delete(fileId);}).catch(()=>{});
-      }
-      request.then(src=>{
-        if(!img.isConnected)return;
-        img.src=src;
-        avatar.classList.add('photo-loaded');
-      }).catch(reportFailure);
+      load();
     };
     if('IntersectionObserver' in window){
       const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){observer.unobserve(entry.target);load(entry.target);}}),{rootMargin:'160px'});
       images.forEach(img=>observer.observe(img));
     }else images.forEach(load);
+  }
+  async function loadMemberDetailPhoto(img,fileId) {
+    if(!img||!fileId)return;
+    const sessionToken=AUTH.token();
+    try {
+      await displayMemberPhoto(img,await getMemberPhotoSource(fileId,sessionToken));
+      img.closest('.member-id-photo')?.classList.add('photo-loaded');
+    } catch(error) {
+      console.error('Foto asli pengurus gagal dimuat.',error);
+      UI.toast(`Foto asli tidak dapat dimuat: ${error.message}`,'error');
+    }
   }
   function renderTable(entity, rows, result, customFields=[]) {
     const mod=MOD[entity], card=$('#records-table'); if(!card)return;
@@ -410,6 +415,7 @@
   }
   function renderCell(entity,key,value,row) {
     const rel=(relationColumns[entity]||{})[key];if(rel&&value&&S.lookupMaps[rel[0]]&&S.lookupMaps[rel[0]][value])value=S.lookupMaps[rel[0]][value][rel[2]]||value;
+    if(entity==='Members'&&key==='notes'&&!String(value||'').trim())value=MEMBER_DIRECTORY.description(value);
     if(value===null||value===undefined||value==='')return '<span style="color:var(--muted)">—</span>';
     if(key==='status'||key==='approval_status'||key==='attendance_status'){
       const str=String(value);let cls='';if(/tolak|batal|rusak|alpa|tidak aktif/i.test(str))cls='danger';else if(/tunggu|draft|belum|persiapan|revisi/i.test(str))cls='warning';else if(/selesai|disetujui|hadir|aktif/i.test(str))cls='';else cls='neutral';return `<span class="status-pill ${cls}">${UI.esc(str)}</span>`;
@@ -432,18 +438,43 @@
     modal.querySelector('[data-modal-cancel]').onclick=UI.closeModal;
     modal.querySelector('#save-record').onclick=async()=>{
       const form=modal.querySelector('#record-form');if(!form.reportValidity())return;
+      const unfinishedUpload=[...form.querySelectorAll('input[type="file"]')].find(input=>input.files?.length&&input.dataset.uploadStatus!=='success');
+      if(unfinishedUpload){UI.toast(unfinishedUpload.dataset.uploadStatus==='pending'?'Tunggu unggahan selesai sebelum menyimpan.':'Unggahan gagal. Pilih ulang file dan pastikan unggahannya berhasil.','error');return;}
       const data={};const customValues={};
       for(const f of fields){const input=form.elements.namedItem(f.key.startsWith('custom:')?f.key:f.key);if(!input)continue;let val=input.value;
         if(f.type==='checkbox')val=input.checked?'TRUE':'FALSE';
         if(f.type==='file')val=input.dataset.fileId||record?.[f.key]||'';
         if(f.key.startsWith('custom:'))customValues[f.key.slice(7)]=val;else data[f.key]=val;
       }
+      if(entity==='Members'){
+        const photoInput=form.elements.namedItem('photo_file_id');
+        data.photo_thumbnail_file_id=photoInput?.dataset.thumbnailFileId||record?.photo_thumbnail_file_id||'';
+      }
       if(record)data[mod.id]=record[mod.id];if(Object.keys(customValues).length)data.custom_fields=customValues;
       const btn=modal.querySelector('#save-record');btn.disabled=true;btn.textContent='Menyimpan…';
       try{await API.save(AUTH.token(),entity,data);UI.closeModal();UI.toast('Data berhasil disimpan.','success');loadModuleRows(entity);}catch(e){UI.toast(e.message,'error');btn.disabled=false;btn.innerHTML='Simpan';}
     };
     // File inputs upload immediately after selection; only IDs are stored in the record.
-    modal.querySelectorAll('input[type="file"]').forEach(input=>input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;if(file.size>4*1024*1024){UI.toast('Ukuran file maksimal 4 MB.','error');input.value='';return;}const hint=input.parentElement.querySelector('.form-hint');if(hint)hint.textContent='Mengunggah file…';try{const uploaded=await API.uploadFile(AUTH.token(),file);input.dataset.fileId=uploaded.file_id;if(hint)hint.textContent='Terunggah: '+uploaded.file_name+' · ID '+uploaded.file_id;}catch(e){if(hint)hint.textContent=e.message;UI.toast(e.message,'error');}}));
+    modal.querySelectorAll('input[type="file"]').forEach(input=>input.addEventListener('change',async()=>{
+      const file=input.files?.[0];
+      if(!file){input.dataset.uploadStatus='';return;}
+      if(file.size>4*1024*1024){UI.toast('Ukuran file maksimal 4 MB.','error');input.value='';input.dataset.uploadStatus='';return;}
+      const hint=input.parentElement.querySelector('.form-hint');
+      const isMemberPhoto=entity==='Members'&&input.name==='photo_file_id';
+      input.dataset.uploadStatus='pending';
+      if(hint)hint.textContent=isMemberPhoto?'Membuat thumbnail dan mengunggah foto asli…':'Mengunggah file…';
+      try{
+        const uploaded=await API.uploadFile(AUTH.token(),file,isMemberPhoto?{purpose:'member_photo',memberId:record?.member_id||''}:{});
+        input.dataset.fileId=uploaded.file_id;
+        if(isMemberPhoto)input.dataset.thumbnailFileId=uploaded.photo_thumbnail_file_id;
+        input.dataset.uploadStatus='success';
+        if(hint)hint.textContent=isMemberPhoto?`Foto asli dan thumbnail tersimpan · ID ${uploaded.file_id}`:`Terunggah: ${uploaded.file_name} · ID ${uploaded.file_id}`;
+      }catch(e){
+        input.dataset.uploadStatus='failed';
+        if(hint)hint.textContent=e.message;
+        UI.toast(e.message,'error');
+      }
+    }));
   }
   async function openBulkProkerModal() {
     let sekbids,periods;
@@ -534,7 +565,7 @@
       let rows=[];try{const r=await API.list(AUTH.token(),field.source,{limit:300,offset:0,cacheTtlMs:API.CACHE_TTL.relation});rows=r.items||[];}catch(_){}
       input=`<select id="${id}" name="${rawKey}" ${required}><option value="">Pilih ${UI.esc(field.label)}</option>${rows.map(r=>`<option value="${UI.esc(r[field.value])}" ${String(value)===String(r[field.value])?'selected':''}>${UI.esc(r[field.labelKey]||r[field.value])}</option>`).join('')}</select>`;
     } else if(field.type==='textarea')input=`<textarea id="${id}" name="${rawKey}" placeholder="Isi ${UI.esc(field.label.toLowerCase())}" ${required}>${UI.esc(value)}</textarea>`;
-    else if(field.type==='file')input=`<input id="${id}" name="${rawKey}" type="file" accept="*/*" data-file-id="${UI.esc(value)}"><span class="form-hint">${UI.esc(value?'File tersimpan · ID '+value:'Pilih file, maksimal 4 MB.')}</span>`;
+    else if(field.type==='file')input=`<input id="${id}" name="${rawKey}" type="file" accept="${key==='photo_file_id'?'image/*':'*/*'}" data-file-id="${UI.esc(value)}" data-thumbnail-file-id="${UI.esc(record.photo_thumbnail_file_id||'')}"><span class="form-hint">${UI.esc(value?'File tersimpan · ID '+value:'Pilih file, maksimal 4 MB.')}</span>`;
     else input=`<input id="${id}" name="${rawKey}" type="${['date','datetime-local','time','number','email','tel','url'].includes(field.type)?field.type:'text'}" value="${UI.esc(value)}" ${required} ${field.type==='number'?'step="any"':''} placeholder="Isi ${UI.esc(field.label.toLowerCase())}">`;
     return `<div class="form-field ${cls}"><label for="${id}">${UI.esc(field.label)}${field.required?' *':''}</label>${input}${field.hint?`<span class="form-hint">${UI.esc(field.hint)}</span>`:''}</div>`;
   }

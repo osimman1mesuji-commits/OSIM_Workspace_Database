@@ -22,6 +22,10 @@
 - Upload dan download file nyata pada Google Drive OSIM.
 - Uji visual interaktif lintas browser dan perangkat setelah deployment.
 
+## Uji otomatis Pengurus
+
+Jalankan `node --test tests/*.test.cjs` untuk menguji foto biasa dan GIF, pembuatan thumbnail yang gagal, foto lama tanpa thumbnail, izin unduh Members, migrasi header non-destruktif, pilihan filter jabatan yang dinormalisasi, urutan jabatan/Sekbid, serta fallback Deskripsi.
+
 ## Batasan rilis awal
 
 - Login awal memakai username/password. Tautan dengan `?username=...` mengisi username saja; password tetap wajib. Login QR berpasangan belum diaktifkan.

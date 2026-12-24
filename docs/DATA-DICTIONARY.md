@@ -20,6 +20,8 @@ Workbook `OSIM_Workspace_Database_Template.xlsx` berisi tab kosong dengan header
 
 - `Members.sekbid_id` → `Sekbid.sekbid_id`
 - `Members.period_id` → `Periods.period_id`
+- `Members.photo_file_id` → ID file foto asli pada `File_Registry`; jangan mengganti ID lama.
+- `Members.photo_thumbnail_file_id` → ID file thumbnail opsional pada `File_Registry`.
 - `Sekbid.leader_member_id` → `Members.member_id`
 - `Proker.sekbid_id` → `Sekbid.sekbid_id`
 - `Proker.period_id` → `Periods.period_id`
@@ -41,6 +43,9 @@ Workbook `OSIM_Workspace_Database_Template.xlsx` berisi tab kosong dengan header
 6. `Users.password_hash` dan `Users.password_salt` hanya dikelola backend dan tidak boleh diisi manual.
 7. `Activity_Log` bersifat append-only dari backend.
 8. File sebenarnya berada di Google Drive; Sheets hanya menyimpan metadata dan `file_id`.
+
+Kolom `photo_thumbnail_file_id` ditambahkan di ujung tab `Members` oleh migrasi aman `migrateMemberPhotoThumbnails()`. Foto asli berada di folder aplikasi; thumbnail privat berada di subfolder `Thumbnails`.
+Nilai `File_Registry.access_level` untuk kedua file foto adalah `member_photo`, sehingga API selalu memeriksa izin `Members.can_view`, termasuk ketika foto sudah tidak lagi terhubung ke baris anggota.
 
 ## Field Manager
 

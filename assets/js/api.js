@@ -116,6 +116,45 @@
       return result;
     });
   }
+  function readFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('File tidak dapat dibaca.'));
+      reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+      reader.readAsDataURL(file);
+    });
+  }
+  async function makePhotoThumbnail(file) {
+    if (!String(file.type || '').toLowerCase().startsWith('image/')) {
+      throw new Error('Foto harus berupa file gambar.');
+    }
+    const url = URL.createObjectURL(file);
+    try {
+      const image = await new Promise((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = () => reject(new Error('Browser tidak dapat membuka foto.'));
+        element.src = url;
+      });
+      if (!image.naturalWidth || !image.naturalHeight) throw new Error('Ukuran foto tidak valid.');
+      const scale = Math.min(1, 360 / image.naturalWidth, 360 / image.naturalHeight);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Browser tidak mendukung kompresi foto.');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.78));
+      if (!blob || !blob.size) throw new Error('Browser gagal menghasilkan gambar thumbnail.');
+      return blob;
+    } catch (error) {
+      throw new Error(`Thumbnail foto gagal dibuat: ${error.message}`);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
 
   window.OSIM_API = {
     CACHE_TTL,
@@ -140,17 +179,29 @@
     settingsSave: (token, key, value, description = '') => mutate('settingsSave', { token, key, value, description }),
     changePassword: (token, old_password, new_password) => mutate('changePassword', { token, old_password, new_password }),
     backup: token => request('backup', { token }),
-    uploadFile: (token, file) => new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('File tidak dapat dibaca.'));
-      reader.onload = async () => {
-        try {
-          const base64 = String(reader.result).split(',')[1] || '';
-          resolve(await request('uploadFile', { token, file_name: file.name, mime_type: file.type || 'application/octet-stream', base64 }));
-        } catch (e) { reject(e); }
+    uploadFile: async (token, file, options = {}) => {
+      const memberPhoto = options.purpose === 'member_photo';
+      const base64 = await readFile(file);
+      const payload = {
+        token,
+        file_name: file.name,
+        mime_type: file.type || 'application/octet-stream',
+        base64
       };
-      reader.readAsDataURL(file);
-    }),
+      if (memberPhoto) {
+        const thumbnail = await makePhotoThumbnail(file);
+        payload.purpose = 'member_photo';
+        payload.context_entity = 'Members';
+        payload.context_record_id = options.memberId || '';
+        payload.thumbnail_file_name = `${file.name.replace(/\.[^.]+$/, '')}-thumbnail.jpg`;
+        payload.thumbnail_mime_type = thumbnail.type;
+        payload.thumbnail_base64 = await readFile(thumbnail);
+      }
+      return request('uploadFile', payload).then(result => {
+        clearCache();
+        return result;
+      });
+    },
     downloadFile: (token, file_id) => request('downloadFile', { token, file_id })
   };
 })();

@@ -7,7 +7,7 @@
     Members: {
       title:'Pengurus', singular:'Pengurus', description:'Kelola identitas, jabatan, bidang, dan status seluruh pengurus.', icon:'users', group:'Organisasi', id:'member_id',
       columns:[['full_name','Nama'],['position','Jabatan'],['sekbid_id','Sekbid'],['period_id','Periode'],['notes','Deskripsi'],['status','Status']],
-      fields:[text('full_name','Nama lengkap',true),text('position','Jabatan',true),{key:'sekbid_id',label:'Sekbid',type:'relation',source:'Sekbid',value:'sekbid_id',labelKey:'name'}, {key:'period_id',label:'Periode',type:'relation',source:'Periods',value:'period_id',labelKey:'period_name'},text('phone','Nomor telepon',false,'tel'),text('email','Email',false,'email'),text('photo_file_id','Foto pengurus',false,'file'),active,text('notes','Catatan',false,'textarea')]
+      fields:[text('full_name','Nama lengkap',true),text('position','Jabatan',true),{key:'sekbid_id',label:'Sekbid',type:'relation',source:'Sekbid',value:'sekbid_id',labelKey:'name'}, {key:'period_id',label:'Periode',type:'relation',source:'Periods',value:'period_id',labelKey:'period_name'},text('phone','Nomor telepon',false,'tel'),text('email','Email',false,'email'),text('photo_file_id','Foto pengurus',false,'file'),active,text('notes','Deskripsi',false,'textarea')]
     },
     Sekbid: {
       title:'Sekbid', singular:'Seksi bidang', description:'Atur daftar seksi bidang dan penanggung jawabnya.', icon:'network', group:'Organisasi', id:'sekbid_id',

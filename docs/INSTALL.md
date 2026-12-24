@@ -33,6 +33,8 @@ Jika memakai pilihan 1, `setupDatabase()` akan memeriksa tab yang sudah ada dan 
 
 Jangan menaruh bootstrap key di GitHub, spreadsheet publik, atau grup chat.
 
+Untuk database yang sudah berisi data, saat memperbarui backend jangan jalankan setup ulang untuk migrasi foto. Jalankan `migrateMemberPhotoThumbnails()` satu kali; fungsi itu hanya menambahkan kolom thumbnail yang belum ada dan memastikan folder `Thumbnails`, tanpa menulis ulang data pengurus atau izin.
+
 ## C. Deploy backend API
 
 1. Klik **Deploy → New deployment**.

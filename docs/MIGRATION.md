@@ -29,3 +29,16 @@
 - [ ] Uji operasi tambah/edit/arsip.
 - [ ] Uji tampilan desktop dan mobile.
 - [ ] Simpan salinan source, spreadsheet, dan dokumentasi di akun organisasi.
+
+## Pembaruan foto Pengurus
+
+Perubahan source code saja tidak mengubah Apps Script yang sedang aktif. Setelah memperbarui `apps-script/Code.gs`:
+
+1. Buka Apps Script yang terikat ke spreadsheet organisasi, salin versi `Code.gs` terbaru, lalu simpan.
+2. Jalankan `migrateMemberPhotoThumbnails()` dari editor Apps Script dan setujui izin Drive/Sheets bila diminta. Fungsi ini hanya menambahkan header `photo_thumbnail_file_id` di ujung tab `Members` jika belum ada serta memastikan folder thumbnail; fungsi ini tidak mengisi ulang data atau permission.
+3. Migrasi tidak menulis ulang kolom, nilai, maupun ID `photo_file_id` yang sudah ada. Folder `Thumbnails` dibuat di dalam `OSIM Workspace Files`; foto asli tidak dipindahkan.
+4. Deploy versi baru sebagai Web App (atau pilih **Deploy → Manage deployments → Edit → New version**) dengan identitas dan akses yang sama seperti deployment saat ini.
+5. Uji satu foto biasa dan satu GIF dengan akun yang boleh mengelola Pengurus. Pastikan kartu memakai thumbnail, Detail menampilkan foto asli, dan GIF tetap bergerak.
+6. Uji unduh foto sebagai akun dengan izin melihat Members dan sebagai akun tanpa izin; yang kedua harus ditolak backend.
+
+Foto lama tanpa thumbnail tetap memakai `photo_file_id` secara lazy di daftar. Thumbnail baru dibuat di browser sebagai JPEG terkompresi, sedangkan file asli—termasuk GIF—disimpan tanpa perubahan. Jika pembuatan atau penyimpanan thumbnail gagal, upload ditolak dan UI menampilkan pesan; tidak ada perubahan otomatis pada data anggota lama.

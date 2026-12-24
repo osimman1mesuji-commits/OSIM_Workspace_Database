@@ -12,6 +12,7 @@
 - Penghapusan normal dilakukan sebagai arsip; bukan menghapus permanen.
 - Input teks diawali karakter formula (`=`, `+`, `@`) diamankan sebelum ditulis ke Sheets.
 - Berkas disimpan privat di Google Drive dan tidak otomatis dibagikan dengan tautan publik.
+- Foto asli dan thumbnail memakai marker internal `member_photo`; endpoint unduh tetap mewajibkan izin `Members.can_view`.
 
 ## Tanggung jawab pemilik sistem
 
